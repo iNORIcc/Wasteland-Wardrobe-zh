@@ -1,0 +1,38 @@
+name: build-zh
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: latest
+
+      - name: configure
+        run: xmake f -y -m release -a x64
+
+      - name: build
+        run: xmake build -y -vD WastelandWardrobe
+
+      - name: collect
+        shell: pwsh
+        run: |
+          $dll = Get-ChildItem -Recurse -Path build -Filter WastelandWardrobe.dll | Select-Object -First 1
+          if (-not $dll) { throw "WastelandWardrobe.dll not found" }
+          $p = "dist/Data/F4SE/Plugins"
+          New-Item -ItemType Directory -Force -Path "$p/WastelandWardrobe", "dist/Data/Interface" | Out-Null
+          Copy-Item $dll.FullName $p
+          Copy-Item package/WastelandWardrobe.ini $p
+          Copy-Item package/F4SE/Plugins/WastelandWardrobe/* "$p/WastelandWardrobe/"
+          Copy-Item package/Interface/WastelandWardrobe.swf dist/Data/Interface/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WastelandWardrobe-zh
+          path: dist

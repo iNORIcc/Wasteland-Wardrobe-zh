@@ -1,0 +1,30 @@
+#include <winver.h>
+#include "../src/version.h"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION WW_VER_MAJOR,WW_VER_MINOR,0,0
+ PRODUCTVERSION WW_VER_MAJOR,WW_VER_MINOR,0,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_DLL
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "FileDescription", WW_FILE_DESC
+            VALUE "FileVersion", WW_VERSION
+            VALUE "InternalName", "WastelandWardrobe"
+            VALUE "OriginalFilename", "WastelandWardrobe.dll"
+            VALUE "ProductName", "Wasteland Wardrobe"
+            VALUE "ProductVersion", WW_VERSION
+            VALUE "LegalCopyright", "Copyright (c) 2026 JohnDongSilvers - GPL-3.0-or-later"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

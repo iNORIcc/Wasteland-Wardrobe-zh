@@ -1,0 +1,1339 @@
+--- 原版 src/menu.cpp
++++ 汉化版 src/menu.cpp
+@@ -41,8 +41,8 @@
+ 		constexpr int    kModPool = 12;	// plugin dropdown lines
+ 		constexpr int    kWhoPool = 16;	// WHO dropdown lines
+ 		constexpr int    kStylePool = 12;	// 2.0: STYLE dropdown lines
+-		constexpr int    kSlotPool = 16;	// 2.5: CLOSET slot pop-up lines (15 body areas + OTHER)
+-		constexpr double kSlotH = 24;
++		constexpr int    kSlotPool = 20;	// 2.5: CLOSET slot pop-up lines (19 body areas + OTHER; 54-58 are one area each since the Chinese build)
++		constexpr double kSlotH = 22;
+ 		constexpr double kStyleX = 140, kStyleW = kPW - 16 - 140;
+ 		constexpr double kBtnH = 24;
+ 		constexpr double kStatusY = kPH - 50;
+@@ -74,22 +74,26 @@
+ 			bool          emptyRow;	// listed even when nothing is worn there
+ 		};
+ 		const Group kGroups[] = {
+-			{ "HEAD", Slot(30) | Slot(31) | Slot(46), true },
+-			{ "EYES", Slot(47), true },
+-			{ "FACE", Slot(48) | Slot(49), true },
+-			{ "NECK", Slot(50), true },
+-			{ "OUTFIT", Slot(33), true },
+-			{ "UNDER ARMOR", Slot(36) | Slot(37) | Slot(38) | Slot(39) | Slot(40), false },
+-			{ "CHEST ARMOR", Slot(41), true },
+-			{ "LEFT ARM ARMOR", Slot(42), true },
+-			{ "RIGHT ARM ARMOR", Slot(43), true },
+-			{ "LEFT LEG ARMOR", Slot(44), true },
+-			{ "RIGHT LEG ARMOR", Slot(45), true },
+-			{ "HANDS", Slot(34) | Slot(35), false },
+-			{ "RING", Slot(51), false },
+-			{ "EXTRA", Slot(54) | Slot(55) | Slot(56) | Slot(57) | Slot(58), false },
+-			{ "BACK / SHIELD", Slot(59), false },
+-			{ "OTHER", 0xFFFFFFFFu, false },
++			{ "头部", Slot(30) | Slot(31) | Slot(46), true },
++			{ "眼部", Slot(47), true },
++			{ "面部", Slot(48) | Slot(49), true },
++			{ "颈部", Slot(50), true },
++			{ "服装", Slot(33), true },
++			{ "内衬", Slot(36) | Slot(37) | Slot(38) | Slot(39) | Slot(40), false },
++			{ "胸甲", Slot(41), true },
++			{ "左臂护甲", Slot(42), true },
++			{ "右臂护甲", Slot(43), true },
++			{ "左腿护甲", Slot(44), true },
++			{ "右腿护甲", Slot(45), true },
++			{ "手部", Slot(34) | Slot(35), false },
++			{ "戒指", Slot(51), false },
++			{ "额外 54", Slot(54), false },
++			{ "额外 55", Slot(55), false },
++			{ "额外 56", Slot(56), false },
++			{ "额外 57", Slot(57), false },
++			{ "额外 58", Slot(58), false },
++			{ "背部 / 盾牌", Slot(59), false },
++			{ "其他", 0xFFFFFFFFu, false },
+ 		};
+ 		constexpr int kOtherGroup = static_cast<int>(std::size(kGroups)) - 1;
+ 
+@@ -115,7 +119,7 @@
+ 			if (mask) {
+ 				if (!s.empty())
+ 					s += ", ";
+-				s += "slots " + SlotList(mask);
++				s += "槽位 " + SlotList(mask);
+ 			}
+ 			return s;
+ 		}
+@@ -159,7 +163,7 @@
+ 			if (actor) {
+ 				Row w;
+ 				w.weapons = true;
+-				w.group = "HOLSTERED WEAPONS";
++				w.group = "收起的武器";
+ 				w.hidden = HolsterHidden(actor->GetFormID());
+ 				rows.push_back(w);
+ 			}
+@@ -253,7 +257,7 @@
+ 			kSide,
+ 			kCount
+ 		};
+-		const char * const kLightNames[] = { "LIGHT: OFF", "LIGHT: CAMERA", "LIGHT: TOP", "LIGHT: SIDE" };
++		const char * const kLightNames[] = { "灯光：关", "灯光：相机", "灯光：顶部", "灯光：侧面" };
+ 
+ 		// where the light goes: CAMERA (between the camera and them), TOP (above), SIDE (front-left key light)
+ 		RE::NiPoint3 LightSpot(LightMode m, const RE::NiPoint3 & p, float yaw, float height, const RE::NiPoint3 * camPos)
+@@ -294,19 +298,19 @@
+ 		{
+ 			auto * p = RE::PlayerCharacter::GetSingleton();
+ 			if (!a || !p)
+-				return "isn't there";
++				return "不在场";
+ 			if (a == p)
+ 				return nullptr;
+ 			if (!a->Get3D())
+-				return "isn't nearby";
++				return "不在附近";
+ 			if (a->IsDead(false))
+-				return "is dead";
++				return "已死亡";
+ 			if (a->IsInCombat() || a->GetHostileToActor(p))
+-				return "is hostile or fighting";
++				return "处于敌对或战斗状态";
+ 			if (ActorInPowerArmor(a))
+-				return "is in power armor";
++				return "正穿着动力装甲";
+ 			if (!PlayableRace(a))
+-				return "can't wear clothes";
++				return "无法穿衣服";
+ 			return nullptr;
+ 		}
+ 
+@@ -631,18 +635,18 @@
+ 			kFailed
+ 		};
+ 
+-		const char * const kLightItems[] = { "OFF", "CAMERA  (from the camera)", "TOP  (from above)", "SIDE  (front-left)" };
++		const char * const kLightItems[] = { "关闭", "相机（来自相机方向）", "顶部（从上方）", "侧面（左前方）" };
+ 
+ 		std::string PlayerName()
+ 		{
+ 			auto * p = RE::PlayerCharacter::GetSingleton();
+ 			if (!p)
+-				return "You";
++				return "你";
+ 			const char * n = p->GetDisplayFullName();
+ 			std::string s = n ? Trim(n) : "";
+ 			if (s.empty())
+ 				s = Trim(FormName(p->GetNPC()));
+-			return s.empty() ? "You" : s;
++			return s.empty() ? "你" : s;
+ 		}
+ 
+ 		std::string WhoName(std::uint32_t id) { return id == kPlayerID ? PlayerName() : ActorName(ActorByID(id)); }
+@@ -725,7 +729,7 @@
+ 				if (m_built && m_staged && !m_closing)
+ 					Tick();
+ 				else if (!m_built && !m_closing) {
+-					RE::SendHUDMessage::ShowHUDMessage("Wasteland Wardrobe: menu file missing (Interface\\WastelandWardrobe.swf).", nullptr, false, false);
++					RE::SendHUDMessage::ShowHUDMessage("服装幻化：缺少菜单文件（Interface\\WastelandWardrobe.swf）。", nullptr, false, false);
+ 					RequestClose("no movie");
+ 				}
+ 				RE::IMenu::AdvanceMovie(a_timeDelta, a_time);
+@@ -1225,12 +1229,12 @@
+ 			m_panel = Clip(m_root, "panel", kPX, kPY);
+ 			Box(m_panel, 0, 0, kPW, kPH, 0x000000, 0.78, 0.5);
+ 			AddListener(R(), m_panel, "mouseDown", m_onDown);
+-			m_title = Text(m_panel, m_fTitle, 16, 10, 300, 34, "WASTELAND WARDROBE");
+-			Button(m_panel, "lookToggle", kPW - 16 - 30 - 8 - 120, 14, 120, "LOOK: ON");
++			m_title = Text(m_panel, m_fTitle, 16, 10, 300, 34, "服装幻化");
++			Button(m_panel, "lookToggle", kPW - 16 - 30 - 8 - 120, 14, 120, "外观：开");
+ 			Button(m_panel, "close", kPW - 16 - 30, 14, 30, "X");
+-			Button(m_panel, "tabRows", 16, 62, 104, "WEARING");
+-			Button(m_panel, "tabCloset", 126, 62, 104, "CLOSET");	// 2.5 (2.6: before OUTFITS)
+-			Button(m_panel, "tabOutfits", 236, 62, 104, "OUTFITS");
++			Button(m_panel, "tabRows", 16, 62, 104, "穿着");
++			Button(m_panel, "tabCloset", 126, 62, 104, "衣柜");	// 2.5 (2.6: before OUTFITS)
++			Button(m_panel, "tabOutfits", 236, 62, 104, "套装");
+ 			Button(m_panel, "who", 346, 62, kPW - 16 - 346, "");
+ 			Arrow("who");
+ 			{
+@@ -1238,16 +1242,16 @@
+ 				Box(line, 16, 96, kPW - 32, 1, 0xFFFFFF, 0.35, 0.0);
+ 			}
+ 			m_status = Text(m_panel, m_fDim, 16, kStatusY + 4, 340, 20, "");
+-			Text(m_panel, m_fDim, 16, kPH - 26, kPW - 32, 20, "Drag turns (up/down moves the view).  Middle drag slides.  Wheel zooms.  Esc / Tab closes.");
++			Text(m_panel, m_fDim, 16, kPH - 26, kPW - 32, 20, "拖动旋转（上下拖动移动视角）  中键平移  滚轮缩放  Esc / Tab 关闭");
+ 
+ 			// camera presets bottom right, light and freeze top right (screen corners)
+-			Button(m_root, "camFull", kW - 24 - 3 * 92, kH - 24 - kBtnH, 86, "FULL");
+-			Button(m_root, "camUpper", kW - 24 - 2 * 92, kH - 24 - kBtnH, 86, "UPPER");
+-			Button(m_root, "camHead", kW - 24 - 92, kH - 24 - kBtnH, 86, "HEAD");
++			Button(m_root, "camFull", kW - 24 - 3 * 92, kH - 24 - kBtnH, 86, "全身");
++			Button(m_root, "camUpper", kW - 24 - 2 * 92, kH - 24 - kBtnH, 86, "上半身");
++			Button(m_root, "camHead", kW - 24 - 92, kH - 24 - kBtnH, 86, "头部");
+ 			// top right, right to left: ? (help), LIGHT, FREEZE, EDIT LOOKS
+ 			constexpr double kHelpW = 30, kTR = kW - 24 - kHelpW - 8;	// right edge of LIGHT
+ 			Button(m_root, "help", kW - 24 - kHelpW, 24, kHelpW, "?");
+-			Button(m_root, "light", kTR - 150, 24, 150, "LIGHT: OFF");
++			Button(m_root, "light", kTR - 150, 24, 150, "灯光：关");
+ 			Arrow("light");
+ 			m_lightDrop = Clip(m_root, "lightDrop", kTR - 220, 24 + kBtnH + 2);
+ 			Box(m_lightDrop, 0, 0, 220, 4 * kResH + 8, 0x0A0A0A, 0.97, 0.9);
+@@ -1257,8 +1261,8 @@
+ 				Text(r, m_fText, 8, 2, 200, 24, kLightItems[i]);
+ 			}
+ 			Show(m_lightDrop, false);
+-			Button(m_root, "freeze", kTR - 150 - 8 - 130, 24, 130, "FREEZE: OFF");
+-			Button(m_root, "editLooks", kTR - 150 - 8 - 130 - 8 - 130, 24, 130, "EDIT LOOKS");
++			Button(m_root, "freeze", kTR - 150 - 8 - 130, 24, 130, "冻结：关");
++			Button(m_root, "editLooks", kTR - 150 - 8 - 130 - 8 - 130, 24, 130, "编辑外貌");
+ 			BuildHelp(fs);	// last, so it sits on top of everything
+ 
+ 			BuildRowsView();
+@@ -1277,13 +1281,13 @@
+ 				SetBool(back, "buttonMode", false);
+ 				Box(back, 0, 0, kPW - 100, 118, 0x0A0A0A, 0.98, 1.0, kAccent);
+ 			}
+-			Text(m_leaveBox, m_fAccent, 16, 10, kPW - 132, 24, "CLOSET CHANGES NOT APPLIED");
++			Text(m_leaveBox, m_fAccent, 16, 10, kPW - 132, 24, "衣柜中有未应用的改动");
+ 			m_leaveText = Text(m_leaveBox, m_fText, 16, 38, kPW - 132, 24, "");
+ 			{
+ 				const double bw = 110, gap = 10, x0 = (kPW - 100 - 3 * bw - 2 * gap) / 2;
+-				Button(m_leaveBox, "leaveApply", x0, 78, bw, "APPLY", true);
+-				Button(m_leaveBox, "leaveDiscard", x0 + bw + gap, 78, bw, "DISCARD", true);
+-				Button(m_leaveBox, "leaveBack", x0 + 2 * (bw + gap), 78, bw, "BACK", true);
++				Button(m_leaveBox, "leaveApply", x0, 78, bw, "应用", true);
++				Button(m_leaveBox, "leaveDiscard", x0 + bw + gap, 78, bw, "放弃", true);
++				Button(m_leaveBox, "leaveBack", x0 + 2 * (bw + gap), 78, bw, "返回", true);
+ 			}
+ 			Show(m_leaveBox, false);
+ 			m_built = true;
+@@ -1305,11 +1309,11 @@
+ 				r.group = Text(r.clip, m_fDim, 22, 7, 118, 20);
+ 				r.item = Text(r.clip, m_fText, 142, 4, 246, 24);
+ 				const std::string n = std::to_string(i);
+-				Button(r.clip, "sty" + n, 316, 4, 50, "STYLE", true);	// 2.0: only on rows whose item has styles
++				Button(r.clip, "sty" + n, 316, 4, 50, "样式", true);	// 2.0: only on rows whose item has styles
+ 				r.eye = Hot(r.clip, "eye" + n, 370, 4);
+-				Button(r.clip, "chg" + n, 410, 4, 58, "CHANGE", true);
++				Button(r.clip, "chg" + n, 410, 4, 58, "更换", true);
+ 				Button(r.clip, "rst" + n, 472, 4, 28, "", true);	// RESET, drawn as an arrow below
+-				Button(r.clip, "hk" + n, 410, 4, 58, "KEY -", true);	// 2.9: same width as CHANGE	// 2.5: HOLSTERED WEAPONS row only
++				Button(r.clip, "hk" + n, 410, 4, 58, "按键 -", true);	// 2.9: same width as CHANGE	// 2.5: HOLSTERED WEAPONS row only
+ 				if (auto it = m_buttons.find("rst" + n); it != m_buttons.end()) {
+ 					Value g;
+ 					if (it->second.Get("graphics", &g)) {	// 2.8: a round undo arrow (most of a circle + a filled arrow head)
+@@ -1370,8 +1374,8 @@
+ 			SetBool(m_infoText, "multiline", true);
+ 			SetBool(m_infoText, "wordWrap", true);
+ 			Show(m_infoPanel, false);
+-			Button(m_rowsView, "resetAll", kPW - 16 - 100, kStatusY, 100, "RESET ALL", true);	// 2.7: ALL SLOTS is gone (every area is listed)
+-			Button(m_rowsView, "hideAll", kPW - 16 - 100 - 8 - 100, kStatusY, 100, "HIDE ALL", true);	// 2.8
++			Button(m_rowsView, "resetAll", kPW - 16 - 100, kStatusY, 100, "全部重置", true);	// 2.7: ALL SLOTS is gone (every area is listed)
++			Button(m_rowsView, "hideAll", kPW - 16 - 100 - 8 - 100, kStatusY, 100, "全部隐藏", true);	// 2.8
+ 			BuildStyleDrop();	// over the rows
+ 		}
+ 
+@@ -1388,7 +1392,7 @@
+ 				AddListener(R(), r.clip, "rollOut", m_onOver);
+ 				AddListener(R(), r.clip, "mouseWheel", m_onWheel);
+ 			}
+-			Button(m_styleDrop, "styleAll", 4, 6, 160, "ALL PIECES: OFF", true);	// 2.6
++			Button(m_styleDrop, "styleAll", 4, 6, 160, "所有部件：关", true);	// 2.6
+ 			Show(m_styleDrop, false);
+ 		}
+ 
+@@ -1413,7 +1417,7 @@
+ 			for (int gi = 0; gi < static_cast<int>(groups.size()); ++gi) {
+ 				const StyleGroup & g = groups[gi];
+ 				m_styleLines.push_back({ g.label, "", true, gi, nullptr });
+-				m_styleLines.push_back({ "Default", g.defs.empty() ? "" : Cut(StyleName(g.defs.front()), 14), false, gi, nullptr });
++				m_styleLines.push_back({ "默认", g.defs.empty() ? "" : Cut(StyleName(g.defs.front()), 14), false, gi, nullptr });
+ 				for (StyleMod * m : g.options)
+ 					m_styleLines.push_back({ StyleName(m), "", false, gi, m });
+ 			}
+@@ -1439,7 +1443,7 @@
+ 					HasStyles(a);
+ 			RefreshStyle();
+ 			_MESSAGE("menu: STYLE list for %s (%zu line(s))", FormLabel(item).c_str(), m_styleLines.size());
+-			Status(m_styleRowShown ? "Rest the mouse on a style to try it.  Click to pick." : "Rest the mouse on a style to try it.  Picking one shows a styled copy.");
++			Status(m_styleRowShown ? "将鼠标停在样式上试穿，点击选择。" : "将鼠标停在样式上试穿，选择后显示带样式的副本。");
+ 		}
+ 
+ 		void WardrobeMenu::CloseStyle(bool keepPreview)
+@@ -1487,7 +1491,7 @@
+ 				Color(ui.name, L.header ? kAccent : kText);
+ 				SetStr(R(), ui.mod, "text", L.note);
+ 			}
+-			SetLabel("styleAll", s_styleAll ? "ALL PIECES: ON" : "ALL PIECES: OFF");
++			SetLabel("styleAll", s_styleAll ? "所有部件：开" : "所有部件：关");
+ 			Highlight("styleAll", s_styleAll);
+ 		}
+ 
+@@ -1550,10 +1554,10 @@
+ 			CloseStyle(true);
+ 			RefreshRows();
+ 			RefreshTop();
+-			std::string msg = L.mod ? L.text + " picked" : "Back to the default style";
++			std::string msg = L.mod ? L.text + " 已选用" : "已恢复默认样式";
+ 			if (others)
+-				msg += " on " + std::to_string(others + 1) + " pieces";
+-			Status(msg + ".");
++				msg += "，共 " + std::to_string(others + 1) + " 件部件";
++			Status(msg + "。");
+ 		}
+ 
+ 		// hover preview in the STYLE list: the style under the mouse is drawn after a short rest
+@@ -1588,10 +1592,10 @@
+ 		{
+ 			m_pickView = Clip(m_panel, "pickView", 0, 0);
+ 			m_pickTitle = Text(m_pickView, m_fAccent, 16, kContentY - 4, 420, 24);
+-			Button(m_pickView, "pickBack", kPW - 16 - 80, kContentY - 6, 80, "BACK");
+-			Button(m_pickView, "matchMode", kPW - 16 - 120, kContentY - 6, 120, "MATCH: ON");	// 2.6: CLOSET only
++			Button(m_pickView, "pickBack", kPW - 16 - 80, kContentY - 6, 80, "返回");
++			Button(m_pickView, "matchMode", kPW - 16 - 120, kContentY - 6, 120, "匹配：开");	// 2.6: CLOSET only
+ 			// search box
+-			Text(m_pickView, m_fDim, 16, kContentY + 32, 70, 20, "SEARCH");
++			Text(m_pickView, m_fDim, 16, kContentY + 32, 70, 20, "搜索");
+ 			m_searchBox = Hot(m_pickView, "searchBox", 86, kContentY + 28);
+ 			Box(m_searchBox, 0, 0, 330, 26, 0x000000, 0.8, 0.9);
+ 			m_search = Text(m_pickView, m_fBox, 90, kContentY + 30, 322, 24);
+@@ -1600,22 +1604,22 @@
+ 			AddListener(R(), m_search, "change", m_onChange);
+ 			Button(m_pickView, "searchClear", 420, kContentY + 29, 26, "X", true);
+ 			// plugin filter + any slot
+-			Button(m_pickView, "modFilter", 16, kContentY + 62, 236, "PLUGIN: ALL");
++			Button(m_pickView, "modFilter", 16, kContentY + 62, 236, "插件：全部");
+ 			Arrow("modFilter");
+-			Button(m_pickView, "anySlot", 258, kContentY + 62, 126, "ANY SLOT: OFF", true);
+-			Button(m_pickView, "favOnly", 390, kContentY + 62, 134, "FAVOURITES: OFF", true);
++			Button(m_pickView, "anySlot", 258, kContentY + 62, 126, "任意槽位：关", true);
++			Button(m_pickView, "favOnly", 390, kContentY + 62, 134, "仅看收藏：关", true);
+ 			// 2.10: CLOSET only - CHANGES filter where ANY SLOT sits in the row picker, and the bottom buttons
+-			Button(m_pickView, "changes", 258, kContentY + 62, 126, "CHANGES: OFF", true);
+-			Button(m_pickView, "closetHide", kPW - 16 - 3 * 90 - 2 * 6, kStatusY, 90, "HIDE ALL", true);
+-			Button(m_pickView, "closetReset", kPW - 16 - 2 * 90 - 6, kStatusY, 90, "RESET ALL", true);
+-			Button(m_pickView, "closetApply", kPW - 16 - 90, kStatusY, 90, "APPLY", true);
++			Button(m_pickView, "changes", 258, kContentY + 62, 126, "仅看改动：关", true);
++			Button(m_pickView, "closetHide", kPW - 16 - 3 * 90 - 2 * 6, kStatusY, 90, "全部隐藏", true);
++			Button(m_pickView, "closetReset", kPW - 16 - 2 * 90 - 6, kStatusY, 90, "全部重置", true);
++			Button(m_pickView, "closetApply", kPW - 16 - 90, kStatusY, 90, "应用", true);
+ 			// results
+ 			for (int i = 0; i < kResPool; ++i) {
+ 				auto & r = m_resUI[i];
+ 				r.clip = Hot(m_pickView, "res" + std::to_string(i), 12, kResY + i * kResH);
+ 				r.name = Text(r.clip, m_fText, 30, 2, 298, 24);
+-				r.tag = Text(r.clip, m_fTag, 274, 5, 54, 20);	// 2.3: "STYLES" when the item has workbench styles
+-				r.worn = Text(r.clip, m_fTag, 206, 5, 66, 20);	// 2.6: "WORN" when it is on the character now (2.9: own fixed column)
++				r.tag = Text(r.clip, m_fTag, 274, 5, 54, 20);	// 2.3: "样式" when the item has workbench styles
++				r.worn = Text(r.clip, m_fTag, 206, 5, 66, 20);	// 2.6: "已穿" when it is on the character now (2.9: own fixed column)
+ 				r.mod = Text(r.clip, m_fDim, 330, 5, kResW - 334, 20);
+ 				// 2.12: STYLES is a small amber paintbrush (drawn upright around 0,0, then turned 45 degrees)
+ 				r.brush = Clip(r.clip, "brush" + std::to_string(i), 317, 12);
+@@ -1653,14 +1657,14 @@
+ 			m_modDrop = Clip(m_pickView, "modDrop", 16, kContentY + 90);
+ 			Box(m_modDrop, 0, 0, kPW - 32, 36 + kModPool * kResH + 8, 0x0A0A0A, 0.97, 0.9);
+ 			AddListener(R(), m_modDrop, "mouseWheel", m_onWheel);
+-			Text(m_modDrop, m_fDim, 8, 9, 60, 20, "FILTER");
++			Text(m_modDrop, m_fDim, 8, 9, 60, 20, "筛选");
+ 			m_modBox = Hot(m_modDrop, "modBox", 64, 5);
+ 			Box(m_modBox, 0, 0, 300, 26, 0x000000, 0.8, 0.9);
+ 			m_modSearch = Text(m_modDrop, m_fBox, 68, 7, 292, 24);
+ 			SetStr(R(), m_modSearch, "name", "modSearch");
+ 			SetNum(m_modSearch, "maxChars", 40);
+ 			AddListener(R(), m_modSearch, "change", m_onChange);
+-			Button(m_modDrop, "modClose", kPW - 32 - 8 - 80, 6, 80, "CLOSE", true);
++			Button(m_modDrop, "modClose", kPW - 32 - 8 - 80, 6, 80, "关闭", true);
+ 			for (int i = 0; i < kModPool; ++i) {
+ 				auto & r = m_modUI[i];
+ 				r.clip = Hot(m_modDrop, "mod" + std::to_string(i), 4, 36 + i * kResH);
+@@ -1676,7 +1680,7 @@
+ 			Box(m_slotDrop, 0, 0, sw, 40 + kSlotPool * kSlotH + 8, 0x0A0A0A, 0.97, 0.9);
+ 			AddListener(R(), m_slotDrop, "mouseWheel", m_onWheel);
+ 			m_slotTitle = Text(m_slotDrop, m_fAccent, 8, 8, sw - 16 - 90, 24);
+-			Button(m_slotDrop, "slotCancel", sw - 8 - 80, 7, 80, "CANCEL", true);
++			Button(m_slotDrop, "slotCancel", sw - 8 - 80, 7, 80, "取消", true);
+ 			for (int i = 0; i < kSlotPool; ++i) {
+ 				auto & r = m_slotUI[i];
+ 				r.clip = Hot(m_slotDrop, "slot" + std::to_string(i), 4, 40 + i * kSlotH);
+@@ -1691,14 +1695,14 @@
+ 		void WardrobeMenu::BuildOutfitsView()
+ 		{
+ 			m_outView = Clip(m_panel, "outView", 0, 0);
+-			Text(m_outView, m_fDim, 16, kContentY + 4, 54, 20, "NAME");
++			Text(m_outView, m_fDim, 16, kContentY + 4, 54, 20, "名称");
+ 			m_nameBox = Hot(m_outView, "nameBox", 64, kContentY);
+ 			Box(m_nameBox, 0, 0, 236, 26, 0x000000, 0.8, 0.9);
+ 			m_name = Text(m_outView, m_fBox, 68, kContentY + 2, 228, 24);
+ 			SetStr(R(), m_name, "name", "outName");
+ 			SetNum(m_name, "maxChars", 40);
+-			Button(m_outView, "outFull", 306, kContentY + 1, 104, "SAVE FULL LOOK", true);
+-			Button(m_outView, "outChanges", 414, kContentY + 1, 110, "SAVE EDITS ONLY", true);
++			Button(m_outView, "outFull", 306, kContentY + 1, 104, "保存完整外观", true);
++			Button(m_outView, "outChanges", 414, kContentY + 1, 110, "仅保存改动", true);
+ 			for (int i = 0; i < kOutPool; ++i) {
+ 				auto & o = m_outUI[i];
+ 				o.clip = Clip(m_outView, "out" + std::to_string(i), 12, kOutY + i * kOutH);
+@@ -1710,9 +1714,9 @@
+ 				o.tag = Text(o.clip, m_fTag, 286, 8, 44, 20);
+ 				const std::string n = std::to_string(i);
+ 				// 2.12: WEAR and OTHER narrower (OTHER's label centred left of its arrow)
+-				Button(o.clip, "key" + n, 332, 6, 58, "KEY -", true);	// 2.0: a key that wears it in game
+-				Button(o.clip, "wear" + n, 394, 6, 48, "WEAR", true);
+-				Button(o.clip, "oth" + n, 446, 6, 64, "OTHER", true);
++				Button(o.clip, "key" + n, 332, 6, 58, "按键 -", true);	// 2.0: a key that wears it in game
++				Button(o.clip, "wear" + n, 394, 6, 48, "穿上", true);
++				Button(o.clip, "oth" + n, 446, 6, 64, "更多", true);
+ 				if (auto it = m_labels.find("oth" + n); it != m_labels.end())
+ 					SetNum(it->second, "width", 50.0);
+ 				Arrow("oth" + n);
+@@ -1720,9 +1724,9 @@
+ 			// 2.11: the OTHER list (one, moved under the row's OTHER button)
+ 			m_otherDrop = Clip(m_outView, "otherDrop", 0, 0);
+ 			Box(m_otherDrop, 0, 0, 108, 3 * (kBtnH + 4) + 6, 0x0A0A0A, 0.97, 0.9);
+-			Button(m_otherDrop, "odOver", 4, 4, 100, "SAVE OVER", true);
+-			Button(m_otherDrop, "odRen", 4, 4 + (kBtnH + 4), 100, "RENAME", true);
+-			Button(m_otherDrop, "odDel", 4, 4 + 2 * (kBtnH + 4), 100, "DELETE", true);
++			Button(m_otherDrop, "odOver", 4, 4, 100, "覆盖保存", true);
++			Button(m_otherDrop, "odRen", 4, 4 + (kBtnH + 4), 100, "重命名", true);
++			Button(m_otherDrop, "odDel", 4, 4 + 2 * (kBtnH + 4), 100, "删除", true);
+ 			Show(m_otherDrop, false);
+ 			// 2.11: hover box
+ 			m_outTip = Clip(m_outView, "outTip", 40, 0);
+@@ -1842,10 +1846,10 @@
+ 		void WardrobeMenu::RefreshTop()
+ 		{
+ 			const Look l = TargetLook();
+-			SetLabel("lookToggle", l.enabled ? "LOOK: ON" : "LOOK: OFF");
++			SetLabel("lookToggle", l.enabled ? "外观：开" : "外观：关");
+ 			SetLabel("who", Cut(WhoName(m_target), 18));
+ 			SetLabel("light", kLightNames[static_cast<int>(m_light)]);
+-			SetLabel("freeze", m_freeze ? "FREEZE: ON" : "FREEZE: OFF");
++			SetLabel("freeze", m_freeze ? "冻结：开" : "冻结：关");
+ 			Highlight("tabRows", m_view == View::kRows || (m_view == View::kPicker && !m_closet));
+ 			Highlight("tabOutfits", m_view == View::kOutfits);
+ 			Highlight("tabCloset", m_view == View::kPicker && m_closet);
+@@ -1879,12 +1883,12 @@
+ 						Box(ui.clip, 12, 0, 4, kRowH - 4, kRed, 1.0, 0.0);
+ 					SetStr(R(), ui.group, "text", r.group);
+ 					SetNum(ui.item, "width", 246.0);
+-					SetStr(R(), ui.item, "text", r.hidden ? "Hidden while put away" : "Shown while put away");
++					SetStr(R(), ui.item, "text", r.hidden ? "收起时隐藏" : "收起时显示");
+ 					Color(ui.item, r.hidden ? kRed : kText);
+ 					DrawEye(ui.eye, r.hidden);
+ 					if (m_target == kPlayerID) {	// 2.5
+ 						const std::uint32_t hk = HolsterKey();
+-						SetLabel("hk" + n, m_holsterCapture ? "PRESS" : (hk ? ShortKey(KeyComboName(hk)) : "KEY -"));	// 2.9: fits the CHANGE-sized button
++						SetLabel("hk" + n, m_holsterCapture ? "请按键" : (hk ? ShortKey(KeyComboName(hk)) : "按键 -"));	// 2.9: fits the CHANGE-sized button
+ 						Highlight("hk" + n, hk != 0 || m_holsterCapture);
+ 					}
+ 					ShowButton("sty" + n, false);
+@@ -1928,12 +1932,12 @@
+ 					if (!live)
+ 						itemColor = kFaint;
+ 				} else if (r.hidden) {
+-					item = "Hidden";
++					item = "已隐藏";
+ 					itemColor = live ? kRed : kFaint;
+ 				} else if (r.real)
+ 					item = FormName(r.real);
+ 				else {
+-					item = "(nothing)";
++					item = "（无）";
+ 					itemColor = kDim;
+ 				}
+ 				if (r.extra && itemColor == kText)
+@@ -1944,13 +1948,13 @@
+ 				ShowButton("rst" + n, changed || r.hidden);
+ 			}
+ 			ShowButton("resetAll", !look.Empty());
+-			std::string s = std::to_string(m_rows.size()) + " rows";
++			std::string s = "共 " + std::to_string(m_rows.size()) + " 行";
+ 			if (maxScroll > 0)
+-				s += " (wheel scrolls)";
++				s += "（滚轮滚动）";
+ 			if (ActorInPowerArmor(Target()))
+-				s = "In power armor the look waits.";
++				s = "动力装甲中：脱下后才显示外观。";
+ 			else
+-				s += ".  Point at a row for details.";
++				s += "，指向某行查看详情。";
+ 			Status(s);
+ 			ShowRowTip();
+ 		}
+@@ -1969,31 +1973,31 @@
+ 				char id[16];
+ 				std::snprintf(id, sizeof(id), "%08X", a->GetFormID());
+ 				const std::uint32_t sl = a->bipedModelData.bipedObjectSlots;
+-				std::string t = FormName(a) + "\n   " + FileName(a) + "   form ID " + id + "\n   slots " + SlotList(sl) + "   (" + AreaList(sl) + ")";
++				std::string t = FormName(a) + "\n   " + FileName(a) + "   表单 ID " + id + "\n   槽位 " + SlotList(sl) + "   (" + AreaList(sl) + ")";
+ 				if (const std::string st = StyleText(look, a); !st.empty())
+-					t += "\n   style: " + st;
++					t += "\n   样式：" + st;
+ 				return t;
+ 			};
+ 			std::string t;
+ 			if (r.shown)
+-				t += "SHOWN:  " + describe(r.shown) + "\n\n";
+-			t += "REALLY WORN:  " + (r.real ? describe(r.real) : std::string("nothing")) + "\n\n";
++				t += "当前显示：  " + describe(r.shown) + "\n\n";
++			t += "实际穿着：  " + (r.real ? describe(r.real) : std::string("无")) + "\n\n";
+ 			if (r.shown)
+-				t += "The shown item is drawn instead of the real one (visual only: armor and effects stay).";
++				t += "显示的物品将替代实际物品绘制（仅外观：护甲值和效果不变）。";
+ 			else if (r.hidden)
+-				t += "This area is hidden: nothing is drawn here.";
++				t += "此部位已隐藏：不绘制任何内容。";
+ 			else if (r.real)
+-				t += "Not changed: the real item is drawn.";
++				t += "未更改：绘制的是实际穿着的物品。";
+ 			else
+-				t += "Nothing is worn or shown here.";
++				t += "此处没有穿着或显示任何物品。";
+ 			if (!look.enabled && (r.shown || r.hidden))
+-				t += "\nThe look is off right now (LOOK: OFF), so the real gear shows.";
+-			SetStr(R(), m_infoTitle, "text", r.group + "   (slot" + (std::popcount(r.mask) > 1 ? "s " : " ") + SlotList(r.mask) + ")");
++				t += "\n外观当前已关闭（外观：关），因此显示实际装备。";
++			SetStr(R(), m_infoTitle, "text", r.group + "   (槽位 " + SlotList(r.mask) + ")");
+ 			SetStr(R(), m_infoText, "text", t);
+ 			m_infoOpen = true;
+ 			Show(m_rowTip, false);
+ 			Show(m_infoPanel, true);
+-			Status("Click the box or press Esc to close it.");
++			Status("点击此框或按 Esc 关闭。");
+ 		}
+ 
+ 		// 2.6: the hover box under a WEARING row (and the same words in the status line)
+@@ -2007,23 +2011,23 @@
+ 			const Row & r = m_rows[idx];
+ 			const Look  look = TargetLook();
+ 			RE::TESObjectARMO * drawn = r.shown ? r.shown : (!r.hidden ? r.real : nullptr);
+-			std::string title = drawn ? FormName(drawn) : r.hidden ? "Hidden" : "(nothing)";
++			std::string title = drawn ? FormName(drawn) : r.hidden ? "已隐藏" : "（无）";
+ 			std::string real;
+ 			if (r.shown)
+-				real = "Really wearing: " + (r.real ? FormName(r.real) : std::string("nothing"));
++				real = "实际穿着：" + (r.real ? FormName(r.real) : std::string("无"));
+ 			else if (r.hidden)
+-				real = r.real ? "Really wearing: " + FormName(r.real) + " (hidden)" : "Nothing worn here (stays hidden)";
++				real = r.real ? "实际穿着：" + FormName(r.real) + "（已隐藏）" : "此处未穿戴（保持隐藏）";
+ 			else if (r.real)
+-				real = "Really wearing it (not changed)";
++				real = "实际穿着（未更改）";
+ 			else
+-				real = "Nothing worn here";
++				real = "此处未穿戴";
+ 			if (!look.enabled && (r.shown || r.hidden))
+-				real += "  -  look is off";
+-			std::string info = std::string("Slot") + (std::popcount(r.mask) > 1 ? "s " : " ") + SlotList(r.mask);
++				real += "  -  外观已关闭";
++			std::string info = std::string("槽位 ") + SlotList(r.mask);
+ 			if (drawn) {
+ 				const std::string areas = AreaList(drawn->bipedModelData.bipedObjectSlots);
+ 				if (areas.find(',') != std::string::npos)
+-					info = "Covers " + areas;	// 2.7: one item over several areas
++					info = "覆盖部位：" + areas;	// 2.7: one item over several areas
+ 				const std::string f = FileName(drawn);
+ 				if (!f.empty())
+ 					info += "  -  " + f;
+@@ -2069,7 +2073,7 @@
+ 			ShowButton("closetReset", false);
+ 			ShowButton("closetApply", false);
+ 			RefreshTop();
+-			SetStr(R(), m_pickTitle, "text", "CHOOSE FOR: " + m_pickGroup + "  (slot" + (std::popcount(m_pickMask) > 1 ? "s " : " ") + SlotList(m_pickMask) + ")");
++			SetStr(R(), m_pickTitle, "text", "为以下部位选择：" + m_pickGroup + "  (槽位 " + SlotList(m_pickMask) + ")");
+ 			Filter();
+ 			BeginTyping(m_search);
+ 		}
+@@ -2103,7 +2107,7 @@
+ 			m_pickRow = -1;
+ 			m_pickMask = 0;
+ 			m_pickGroupIdx = kOtherGroup;
+-			m_pickGroup = "CLOSET";
++			m_pickGroup = "衣柜";
+ 			m_pickBase = TargetLook();
+ 			m_closetApplied = m_pickBase;	// 2.10: the draft starts as the kept look
+ 			m_closetBase = m_pickBase;
+@@ -2124,10 +2128,10 @@
+ 			ShowButton("closetApply", true);
+ 			ShowButton("pickBack", false);	// 2.6: the MATCH switch sits there instead
+ 			ShowButton("matchMode", true);
+-			SetLabel("matchMode", ClosetMatch() ? "MATCH: ON" : "MATCH: OFF");
++			SetLabel("matchMode", ClosetMatch() ? "匹配：开" : "匹配：关");
+ 			Highlight("matchMode", ClosetMatch());
+ 			RefreshTop();
+-			SetStr(R(), m_pickTitle, "text", ClosetMatch() ? "CLOSET: click to put on / take off" : "CLOSET: click an item, then where it goes");
++			SetStr(R(), m_pickTitle, "text", ClosetMatch() ? "衣柜：点击穿上 / 脱下" : "衣柜：点击物品，再选部位");
+ 			_MESSAGE("closet: opened for %08X", m_target);
+ 			Filter();
+ 			BeginTyping(m_search);
+@@ -2153,7 +2157,7 @@
+ 			Show(m_slotDrop, true);
+ 			RefreshSlots();
+ 			RefreshPicker();
+-			Status("Click the MATCH line (or press Enter) to put it on.  Esc / CANCEL: no change.");
++			Status("点击标有匹配的一行（或按回车）穿上。Esc / 取消：不更改。");
+ 		}
+ 
+ 		void WardrobeMenu::CloseSlots(bool picked)
+@@ -2184,7 +2188,7 @@
+ 				m_slotGroups.push_back(g);
+ 			if (main == kOtherGroup)
+ 				m_slotGroups.push_back(kOtherGroup);	// slots no named area has (52, 53, 60, 61)
+-			SetStr(R(), m_slotTitle, "text", "PUT ON:  " + Cut(it.name, 40));
++			SetStr(R(), m_slotTitle, "text", "穿上：  " + Cut(it.name, 40));
+ 			for (int i = 0; i < kSlotPool; ++i) {
+ 				auto & ui = m_slotUI[i];
+ 				Clear(ui.clip);
+@@ -2213,14 +2217,14 @@
+ 				std::string now;
+ 				std::uint32_t nowColor = kDim;
+ 				if (shown)
+-					now = "shows: " + FormName(shown);
++					now = "显示：" + FormName(shown);
+ 				else if (look.hide & gs) {
+-					now = "HIDDEN" + (real ? "  (real: " + FormName(real) + ")" : std::string());
++					now = "已隐藏" + (real ? "  (实际：" + FormName(real) + ")" : std::string());
+ 					nowColor = kRed;
+ 				} else if (real)
+-					now = "wearing: " + FormName(real);
++					now = "穿着：" + FormName(real);
+ 				else {
+-					now = "empty";
++					now = "空";
+ 					nowColor = kFaint;
+ 				}
+ 				if (isMain)
+@@ -2229,11 +2233,11 @@
+ 					Box(ui.clip, 0, 0, kPW - 32 - 8, kSlotH - 2, 0x3A2A08, 0.55, 0.0);
+ 				else
+ 					Box(ui.clip, 0, 0, kPW - 32 - 8, kSlotH - 2, 0x303030, i % 2 ? 0.0 : 0.3, 0.0);
+-				SetStr(R(), ui.area, "text", g == kOtherGroup ? "OTHER (" + SlotList(slots) + ")" : std::string(kGroups[g].name));
++				SetStr(R(), ui.area, "text", g == kOtherGroup ? "其他 (" + SlotList(slots) + ")" : std::string(kGroups[g].name));
+ 				Color(ui.area, covers ? kWhite : kFaint);
+ 				SetStr(R(), ui.now, "text", Cut(now, 40));
+ 				Color(ui.now, nowColor);
+-				SetStr(R(), ui.tag, "text", isMain ? "MATCH" : covers ? "ALSO COVERS" : "");
++				SetStr(R(), ui.tag, "text", isMain ? "匹配" : covers ? "同时覆盖" : "");
+ 				Color(ui.tag, kAmber);
+ 			}
+ 		}
+@@ -2250,7 +2254,7 @@
+ 					return;
+ 				const int g = m_slotGroups[line];
+ 				if (g != kOtherGroup && !(slots & kGroups[g].slots)) {
+-					Status(std::string("It only goes on its own areas for now (MATCH: ") + kGroups[main].name + ").  Other slots come later.");
++					Status(std::string("只能放到它自己的部位（匹配：") + kGroups[main].name + "）");
+ 					return;
+ 				}
+ 			}
+@@ -2263,7 +2267,7 @@
+ 				Filter();
+ 			RefreshTop();
+ 			BeginTyping(m_search);
+-			Status(Cut(name, 22) + " on.  APPLY keeps it.");
++			Status(Cut(name, 22) + " 已穿上，应用后保留。");
+ 		}
+ 
+ 		// ---- 2.10: the CLOSET draft
+@@ -2344,7 +2348,7 @@
+ 				if ((s->bipedModelData.bipedObjectSlots & m) && !HasItem(m_pickBase, s))
+ 					out += (out.empty() ? "" : ", ") + FormName(s);
+ 			if (out.empty())
+-				out = (d.hide & m) ? "hidden" : "your real gear";
++				out = (d.hide & m) ? "已隐藏" : "实际装备";
+ 			return out;
+ 		}
+ 
+@@ -2358,7 +2362,7 @@
+ 				Filter();
+ 			else
+ 				RefreshPicker();
+-			Status(Cut(FormName(item), 18) + " off: " + Cut(back, 20) + ".");
++			Status(Cut(FormName(item), 18) + " 已脱下，恢复为：" + Cut(back, 20) + ".");
+ 		}
+ 
+ 		void WardrobeMenu::ApplyCloset()
+@@ -2389,10 +2393,10 @@
+ 			for (auto * a : m_pickBase.show)
+ 				if (IsNewInDraft(a))
+ 					++n;
+-			std::string t = n ? std::to_string(n) + " new item" + (n == 1 ? "" : "s") : std::string("Hidden slots changed");
+-			SetStr(R(), m_leaveText, "text", t + ".  Keep them before you go?");
++			std::string t = n ? std::to_string(n) + " 件新物品" : std::string("隐藏的部位已更改");
++			SetStr(R(), m_leaveText, "text", t + "。离开前要保留吗？");
+ 			Show(m_leaveBox, true);
+-			Status("APPLY keeps it, DISCARD drops it, BACK stays.");
++			Status("应用：保留；放弃：丢弃；返回：留下。");
+ 			return true;
+ 		}
+ 
+@@ -2554,9 +2558,9 @@
+ 				SetNum(ui.worn, "x", markX);
+ 				SetNum(ui.worn, "width", 66.0);
+ 				SetNum(ui.tag, "x", tagX);
+-				SetStr(R(), ui.tag, "text", styles ? "STYLES" : "");
++				SetStr(R(), ui.tag, "text", styles ? "样式" : "");
+ 				Show(ui.brush, false);
+-				SetStr(R(), ui.worn, "text", isNew ? "NEW" : on ? "WORN" : repl ? "REPLACES" : "");
++				SetStr(R(), ui.worn, "text", isNew ? "新增" : on ? "已穿" : repl ? "替换" : "");
+ 				Color(ui.worn, isNew ? 0x9CE07A : on ? 0x8FD6FF : 0xFF9A3C);
+ 				SetStr(R(), ui.name, "text", items[v].name);
+ 				SetStr(R(), ui.mod, "text", onePlugin ? std::string() : items[v].mod);	// 2.12: no plugin column when one is picked
+@@ -2571,12 +2575,12 @@
+ 				Box(m_pickBar, 1, y, 10, thumbH, 0xFFFFFF, 0.55, 0.0);
+ 			}
+ 			Show(m_pickBar, maxScroll > 0);
+-			SetLabel("modFilter", m_modFilter < 0 ? "PLUGIN: ALL" : Cut(Mods()[m_modFilter], 26));
+-			SetLabel("anySlot", m_anySlot ? "ANY SLOT: ON" : "ANY SLOT: OFF");
++			SetLabel("modFilter", m_modFilter < 0 ? "插件：全部" : Cut(Mods()[m_modFilter], 26));
++			SetLabel("anySlot", m_anySlot ? "任意槽位：开" : "任意槽位：关");
+ 			Highlight("anySlot", m_anySlot);
+-			SetLabel("favOnly", m_favOnly ? "FAVOURITES: ON" : "FAVOURITES: OFF");
++			SetLabel("favOnly", m_favOnly ? "仅看收藏：开" : "仅看收藏：关");
+ 			Highlight("favOnly", m_favOnly);
+-			SetLabel("changes", m_changesOnly ? "CHANGES: ON" : "CHANGES: OFF");	// 2.10
++			SetLabel("changes", m_changesOnly ? "仅看改动：开" : "仅看改动：关");	// 2.10
+ 			Highlight("changes", m_changesOnly);
+ 			Highlight("closetApply", ClosetDirty());
+ 			Highlight("modFilter", m_modOpen || m_modFilter >= 0);
+@@ -2591,19 +2595,19 @@
+ 			if (m_closet && m_hover >= 0 && m_resScroll + m_hover < total) {
+ 				RE::TESObjectARMO * h = items[m_results[m_resScroll + m_hover]].armo;
+ 				if (m_pickBase.enabled && std::find(m_pickBase.show.begin(), m_pickBase.show.end(), h) != m_pickBase.show.end())
+-					offText = "Click: off (back to " + Cut(BackTo(h), 18) + ")";
++					offText = "点击：脱下（恢复为 " + Cut(BackTo(h), 18) + "）";
+ 			}
+ 			std::string styleText;	// 2.12: the brush icon explained on hover
+ 			if (m_hover >= 0 && m_resScroll + m_hover < total && HasStyles(items[m_results[m_resScroll + m_hover]].armo, true))
+-				styleText = "Has styles (paints, colours).";
++				styleText = "有样式（涂装、颜色）。";
+ 			if (!m_modOpen && !m_slotOpen && !m_leaveOpen)
+ 				Status(!offText.empty() ? offText
+-				       : !replText.empty() ? "Replaces: " + Cut(replText, m_closet ? 30 : 70)
++				       : !replText.empty() ? "将替换：" + Cut(replText, m_closet ? 30 : 70)
+ 				       : !styleText.empty() ? styleText
+-				       : m_closet && m_changesOnly ? (total ? std::to_string(total) + " not applied.  Click = off." : std::string("Nothing new in the draft."))
+-				       : total == 0 && m_favOnly ? std::string("No favourites here yet: click a star to add one.")
+-				       : std::to_string(total) + (m_closet ? " items.  Click = on / off."
+-				                                           : " items.  Point to preview, click to keep, star = favourite."));
++				       : m_closet && m_changesOnly ? (total ? std::to_string(total) + " 件未应用，点击脱下。" : std::string("草稿中没有新内容。"))
++				       : total == 0 && m_favOnly ? std::string("这里还没有收藏：点击星标添加。")
++				       : std::to_string(total) + (m_closet ? " 件物品。点击：穿上 / 脱下。"
++				                                           : " 件物品。指向预览，点击保留，星标收藏。"));
+ 		}
+ 
+ 		// ---- plugin dropdown
+@@ -2619,7 +2623,7 @@
+ 				SetStr(R(), m_modSearch, "text", "");
+ 				FilterMods();
+ 				BeginTyping(m_modSearch);
+-				Status("Pick a plugin.  Type to filter.  Esc closes this list.");
++				Status("选择插件。输入文字筛选，Esc 关闭。");
+ 			} else {
+ 				if (m_typing == &m_modSearch)
+ 					EndTyping();
+@@ -2665,7 +2669,7 @@
+ 				const auto [mod, count] = m_mods[idx];
+ 				const bool chosen = mod == m_modFilter;
+ 				Box(ui.clip, 0, 0, kPW - 32 - 8, kResH - 2, chosen ? kAccent : 0x303030, chosen ? 0.25 : (i % 2 ? 0.0 : 0.3), 0.0);
+-				SetStr(R(), ui.name, "text", mod < 0 ? "ALL PLUGINS" : Cut(Mods()[mod], 44));
++				SetStr(R(), ui.name, "text", mod < 0 ? "全部插件" : Cut(Mods()[mod], 44));
+ 				SetStr(R(), ui.mod, "text", std::to_string(count));
+ 			}
+ 		}
+@@ -2690,11 +2694,11 @@
+ 				if (i == m_outHover)
+ 					Box(ui.clip, 0, 0, kPW - 24, kOutH - 3, 0xFFFFFF, 0.12, 0.0);	// 2.11: hover tint
+ 				SetStr(R(), ui.name, "text", Cut(o.name, 32));
+-				SetStr(R(), ui.tag, "text", o.full ? "FULL" : "EDITS");
++				SetStr(R(), ui.tag, "text", o.full ? "完整" : "仅改动");
+ 				Color(ui.tag, o.full ? 0x8FD6FF : kAmber);
+ 				SetNum(ui.tag, "x", std::min(286.0, 32.0 + GetNum(ui.name, "textWidth", 200.0) + 10.0));	// right after the name
+ 				const std::string k = std::to_string(i);
+-				SetLabel("key" + k, idx == m_keyCapture ? "PRESS" : (o.key ? ShortKey(KeyComboName(o.key)) : "KEY -"));
++				SetLabel("key" + k, idx == m_keyCapture ? "请按键" : (o.key ? ShortKey(KeyComboName(o.key)) : "按键 -"));
+ 				Highlight("key" + k, o.key != 0 || idx == m_keyCapture);
+ 				Highlight("oth" + k, idx == m_otherRow || idx == m_overConfirm || idx == m_deleteConfirm || idx == m_renameIndex);
+ 			}
+@@ -2708,21 +2712,21 @@
+ 					const double top = kOutY + row * kOutH + 6;
+ 					SetNum(m_otherDrop, "x", 12 + 510 - 108);
+ 					SetNum(m_otherDrop, "y", top + kBtnH + dropH + 2 <= kStatusY ? top + kBtnH + 2 : top - dropH - 2);
+-					SetLabel("odOver", m_otherRow == m_overConfirm ? "SURE?" : "SAVE OVER");
++					SetLabel("odOver", m_otherRow == m_overConfirm ? "确定？" : "覆盖保存");
+ 					Highlight("odOver", m_otherRow == m_overConfirm);
+-					SetLabel("odRen", m_otherRow == m_renameIndex ? "RENAMING" : "RENAME");
+-					SetLabel("odDel", m_otherRow == m_deleteConfirm ? "SURE?" : "DELETE");
++					SetLabel("odRen", m_otherRow == m_renameIndex ? "重命名中" : "重命名");
++					SetLabel("odDel", m_otherRow == m_deleteConfirm ? "确定？" : "删除");
+ 					Highlight("odDel", m_otherRow == m_deleteConfirm);
+ 				}
+ 			}
+ 			ShowOutTip();
+-			SetLabel("outFull", m_renameIndex >= 0 ? "SAVE NAME" : "SAVE FULL LOOK");
++			SetLabel("outFull", m_renameIndex >= 0 ? "保存名称" : "保存完整外观");
+ 			ShowButton("outChanges", m_renameIndex < 0);
+ 			std::string s;
+ 			if (outs.empty())
+-				s = "No outfits yet.  Type a name and save.";
++				s = "还没有套装。输入名称后保存。";
+ 			else
+-				s = std::to_string(outs.size()) + " outfits (all saves).  Point at one to see its items.";
++				s = "共 " + std::to_string(outs.size()) + " 套（所有存档通用）。指向可查看物品。";
+ 			Status(s);
+ 		}
+ 
+@@ -2740,7 +2744,7 @@
+ 			int            lines = 0;
+ 			for (auto * a : o.look.show) {
+ 				if (lines == 14) {
+-					t += "...and " + std::to_string(o.look.show.size() - 14) + " more\n";
++					t += "...还有 " + std::to_string(o.look.show.size() - 14) + " 件\n";
+ 					++lines;
+ 					break;
+ 				}
+@@ -2751,25 +2755,25 @@
+ 				++lines;
+ 			}
+ 			if (o.look.show.empty()) {
+-				t += o.full ? "(nothing)\n" : "(no items)\n";
++				t += o.full ? "（无）\n" : "（无物品）\n";
+ 				++lines;
+ 			}
+ 			if (o.full) {
+-				t += "Hides all your real gear.\n";
++				t += "隐藏你实际穿着的全部装备。\n";
+ 				++lines;
+ 			} else if (o.look.hide) {
+-				t += "Hides: " + AreaList(o.look.hide) + "\n";
++				t += "隐藏部位：" + AreaList(o.look.hide) + "\n";
+ 				lines += 2;	// can wrap
+ 			}
+ 			if (!o.missing.empty()) {
+-				t += std::to_string(o.missing.size()) + " item(s) from plugins not loaded now.\n";
++				t += std::to_string(o.missing.size()) + " 件物品来自当前未加载的插件。\n";
+ 				++lines;
+ 			}
+ 			if (o.key) {
+-				t += "Key: " + KeyComboName(o.key) + "\n";
++				t += "按键：" + KeyComboName(o.key) + "\n";
+ 				++lines;
+ 			}
+-			SetStr(R(), m_outTipTitle, "text", Cut(o.name, 40) + (o.full ? "   FULL LOOK" : "   EDITS ONLY"));
++			SetStr(R(), m_outTipTitle, "text", Cut(o.name, 40) + (o.full ? "   完整外观" : "   仅改动"));
+ 			SetStr(R(), m_outTipText, "text", t);
+ 			const double h = 34 + lines * 20 + 6;
+ 			Clear(m_outTip);
+@@ -2799,7 +2803,7 @@
+ 				m_capWas[vk] = KeyDown(vk);	// keys already down (the mouse button...) don't count
+ 			g_keyCapture = true;
+ 			RefreshOutfits();
+-			Status("Press a key for \"" + Cut(Outfits()[idx].name, 24) + "\" (Ctrl / Alt / Shift too if you like).  Esc cancels, KEY again removes it.");
++			Status("请为 \"" + Cut(Outfits()[idx].name, 24) + "\" 按下一个键（可加 Ctrl / Alt / Shift）。Esc 取消，再点按键则移除。");
+ 		}
+ 
+ 		void WardrobeMenu::StopKeyCapture()
+@@ -2818,14 +2822,14 @@
+ 				m_capWas[vk] = KeyDown(vk);	// keys already down (the mouse button...) don't count
+ 			g_keyCapture = true;
+ 			RefreshRows();
+-			Status("Press a key for holstered weapons (Ctrl / Alt / Shift too).  Esc cancels.");
++			Status("请为收起的武器按下一个键（可加 Ctrl / Alt / Shift）。Esc 取消。");
+ 		}
+ 
+ 		void WardrobeMenu::AssignHolsterKey(std::uint32_t combo)
+ 		{
+ 			const std::uint32_t vk = combo & 0xFF;
+ 			if ((combo & 0x700) == 0 && (static_cast<int>(vk) == g_set.hotkey || static_cast<int>(vk) == g_set.npcHotkey)) {
+-				Status(KeyComboName(combo) + " opens the wardrobe.  Press another key (or hold Ctrl / Alt / Shift with it).  Esc cancels.");
++				Status(KeyComboName(combo) + " 已用于打开衣橱。请按其他键（或加 Ctrl / Alt / Shift）。Esc 取消。");
+ 				return;	// still waiting
+ 			}
+ 			StopKeyCapture();
+@@ -2839,12 +2843,12 @@
+ 			_MESSAGE("weapons: holstered weapons key %s%s", KeyComboName(combo).c_str(), from.empty() ? "" : (" (taken from \"" + from + "\")").c_str());
+ 			const bool saved = SaveOutfits();
+ 			RefreshRows();
+-			std::string msg = KeyComboName(combo) + " now hides / shows your holstered weapons in game.";
++			std::string msg = KeyComboName(combo) + " 现在可在游戏中隐藏 / 显示收起的武器。";
+ 			if (!from.empty())
+-				msg += "  (Taken from \"" + Cut(from, 20) + "\".)";
++				msg += "  (原属于 \"" + Cut(from, 20) + "\")";
+ 			else if (combo == kLookToggleCombo)
+-				msg += "  (Alt+0 no longer turns the look off.)";
+-			Status(saved ? msg : "Could not write Outfits.json - see WastelandWardrobe.log");
++				msg += "  (Alt+0 不再用于开关外观。)";
++			Status(saved ? msg : "无法写入 Outfits.json，详见 WastelandWardrobe.log");
+ 		}
+ 
+ 		void WardrobeMenu::AssignKey(std::uint32_t combo)
+@@ -2861,7 +2865,7 @@
+ 			}
+ 			const std::uint32_t vk = combo & 0xFF;
+ 			if ((combo & 0x700) == 0 && (static_cast<int>(vk) == g_set.hotkey || static_cast<int>(vk) == g_set.npcHotkey)) {
+-				Status(KeyComboName(combo) + " opens the wardrobe.  Press another key (or hold Ctrl / Alt / Shift with it).  Esc cancels.");
++				Status(KeyComboName(combo) + " 已用于打开衣橱。请按其他键（或加 Ctrl / Alt / Shift）。Esc 取消。");
+ 				return;	// still waiting
+ 			}
+ 			StopKeyCapture();
+@@ -2873,18 +2877,18 @@
+ 				}
+ 			if (HolsterKey() == combo) {	// 2.5
+ 				SetHolsterKey(0);
+-				from = "holstered weapons";
++				from = "收起的武器";
+ 			}
+ 			outs[idx].key = combo;
+ 			_MESSAGE("outfits: \"%s\" key %s%s", outs[idx].name.c_str(), KeyComboName(combo).c_str(), from.empty() ? "" : (" (taken from \"" + from + "\")").c_str());
+ 			const bool saved = SaveOutfits();
+ 			RefreshOutfits();
+-			std::string msg = KeyComboName(combo) + " now wears \"" + Cut(outs[idx].name, 24) + "\" in game.";
++			std::string msg = KeyComboName(combo) + " 现在可在游戏中穿上 \"" + Cut(outs[idx].name, 24) + "\"。";
+ 			if (!from.empty())
+-				msg += "  (Taken from \"" + Cut(from, 20) + "\".)";
++				msg += "  (原属于 \"" + Cut(from, 20) + "\")";
+ 			else if (combo == kLookToggleCombo)
+-				msg += "  (Alt+0 no longer turns the look off.)";
+-			Status(saved ? msg : "Could not write Outfits.json - see WastelandWardrobe.log");
++				msg += "  (Alt+0 不再用于开关外观。)";
++			Status(saved ? msg : "无法写入 Outfits.json，详见 WastelandWardrobe.log");
+ 		}
+ 
+ 		void WardrobeMenu::SortOutfits()
+@@ -2916,7 +2920,7 @@
+ 			std::string n = Trim(GetStr(m_name, "text"));
+ 			auto & outs = Outfits();
+ 			if (n.empty())
+-				n = "Outfit " + std::to_string(outs.size() + 1);
++				n = "套装 " + std::to_string(outs.size() + 1);
+ 			Outfit o = MakeOutfit(n, full);
+ 			auto it = std::find_if(outs.begin(), outs.end(), [&](const Outfit & x) { return Lower(x.name) == Lower(n); });
+ 			if (it != outs.end()) {
+@@ -2957,35 +2961,35 @@
+ 		void WardrobeMenu::BuildHelp(int fs)
+ 		{
+ 			static const char * const kHelp[] = {
+-				"#KEYS AND CAMERA",
+-				"=  opens the wardrobe on you.   -  on the person you look at.   Esc / Tab closes.",
+-				"Drag the character to turn (up / down moves the view).  Wheel zooms.  Middle drag slides.",
+-				"FULL / UPPER / HEAD (bottom right): quick views.",
+-				"#WEARING",
+-				"Each row is a body area and what you see there.  Point at it: what you really wear.",
+-				"CHANGE: show any wearable item there.  Type to search, pick a plugin, star favourites.",
+-				"STYLE: workbench paints and colours (rest to try).  ALL PIECES: on every piece too.",
+-				"Eye: hide.  Round arrow: back to the real item.  (i): details.  HIDE ALL / RESET ALL.",
+-				"Every area is listed (scroll for more).  LOOK: ON / OFF (top) switches the whole look.",
+-				"HOLSTERED WEAPONS (last row): eye hides put-away weapons.  KEY: a key for it in game.",
+-				"#CLOSET",
+-				"A draft: click puts an item on, click again takes it off.  APPLY keeps it in WEARING.",
+-				"MATCH ON: own slots.  OFF: pick the area.  HIDE ALL / RESET ALL: draft only.",
+-				"#OUTFITS",
+-				"SAVE FULL LOOK: everything you see; wearing it hides all your real gear.",
+-				"SAVE EDITS ONLY: just the slots you changed or hid, put over what you really wear.",
+-				"WEAR puts it on.  OTHER: SAVE OVER, RENAME, DELETE (SURE? asks first).  Star = top.",
+-				"KEY: click, press a key (Ctrl / Alt / Shift too) to wear it in game.  Again: removes.",
+-				"#WORDS IN THE LISTS",	// 2.13: a short legend
+-				"WORN = you see it on the character now.   NEW = put on in CLOSET, not applied yet.",
+-				"REPLACES = putting it on takes off something you see now.   STYLES = has paint options.",
+-				"FULL = the outfit hides all your real gear.   EDITS = it only changes some slots.",
+-				"#TOP RIGHT",
+-				"Name button: who you're dressing.   FREEZE stops time.   LIGHT lights up the character.",
+-				"EDIT LOOKS: LooksMenu on this person, then back here (right drag turns, wheel zooms).",
+-				"#GOOD TO KNOW",
+-				"Looks are only visual: stats come from what you really wear.  Alt+0: look off / on.",
+-				"Looks are kept per person in your save, outfits in all saves.  Power armor: look waits.",
++				"#按键与镜头",
++				"= 键：为你打开衣橱，- 键：为所看的人打开。Esc / Tab 关闭。",
++				"拖动角色旋转（上下拖动移动视角），滚轮缩放，中键拖动平移。",
++				"全身 / 上半身 / 头部（右下角）：快速切换镜头。",
++				"#穿着",
++				"每行代表一个身体部位及其当前外观，指向某行可查看实际穿着。",
++				"更换：在该部位显示任意可穿戴物品，可搜索、选插件、收藏。",
++				"样式：工作台涂装与颜色（停留试穿）。所有部件：同时应用到每个部件。",
++				"眼睛：隐藏  圆箭头：还原  (i)：详情  全部隐藏 / 全部重置",
++				"每个部位都会列出（可滚动）。顶部的外观开关控制整套外观。",
++				"收起的武器（最后一行）：眼睛隐藏收起状态的武器；按键：游戏内快捷键。",
++				"#衣柜",
++				"草稿：点击穿上，再次点击脱下。点应用后才会保留到穿着页。",
++				"匹配开：放到自身槽位。关：自己选部位。全部隐藏 / 全部重置：仅作用于草稿。",
++				"#套装",
++				"保存完整外观：保存你所见的一切；穿上后会隐藏全部实际装备。",
++				"仅保存改动：只保存你更改或隐藏的槽位，叠加在实际穿着之上。",
++				"穿上：直接穿上。更多：覆盖保存、重命名、删除（先确认）。星标：置顶。",
++				"按键：点击后按键（可加 Ctrl / Alt / Shift），游戏内一键穿上；再点则移除。",
++				"#列表中的词",	// 2.13: a short legend
++				"已穿：当前角色身上可见。新增：在衣柜中穿上但尚未应用。",
++				"替换：穿上它会脱掉你当前可见的某件物品。样式：带有涂装选项。",
++				"完整：套装会隐藏全部实际装备。仅改动：只改变部分槽位。",
++				"#右上角",
++				"名字按钮：选择为谁换装。冻结：停止时间。灯光：照亮角色。",
++				"编辑外貌：对此人打开 LooksMenu，之后返回（右键拖动旋转，滚轮缩放）。",
++				"#须知",
++				"外观只是视觉效果，数值取决于你实际穿着的装备。Alt+0：外观开 / 关。",
++				"外观按人保存在存档中，套装所有存档通用。动力装甲中：外观稍后显示。",
+ 			};
+ 			const double lh = fs + 4, gap = 4, w = 600, pad = 14;	// 2.5: tighter, so the sheet fits the screen
+ 			double h = pad + fs + 14 + pad;
+@@ -2994,7 +2998,7 @@
+ 			m_helpPanel = Hot(m_root, "helpSheet", kW - 24 - w, 24 + kBtnH + 6);
+ 			Box(m_helpPanel, 0, 0, w, h, 0x0A0A0A, 0.96, 0.9);
+ 			const Value fHead = Format(kAmber, fs - 1, true);
+-			Text(m_helpPanel, m_fTitle, pad, pad - 4, w - 2 * pad, fs + 14, "HELP");
++			Text(m_helpPanel, m_fTitle, pad, pad - 4, w - 2 * pad, fs + 14, "帮助");
+ 			double y = pad + fs + 14;
+ 			for (const char * line : kHelp) {
+ 				if (line[0] == '#') {
+@@ -3024,7 +3028,7 @@
+ 				return;
+ 			auto * p = RE::PlayerCharacter::GetSingleton();
+ 			m_who.clear();
+-			m_who.push_back({ PlayerName() + "  (you)", kPlayerID, true });
++			m_who.push_back({ PlayerName() + "  (你)", kPlayerID, true });
+ 			std::vector<std::uint32_t> listed{ kPlayerID };
+ 			std::vector<RE::Actor *> comp, nearby;
+ 			for (RE::Actor * a : LoadedActors()) {
+@@ -3049,8 +3053,8 @@
+ 					listed.push_back(a->GetFormID());
+ 				}
+ 			};
+-			add("COMPANIONS", comp);
+-			add("NEARBY", nearby);
++			add("同伴", comp);
++			add("附近", nearby);
+ 			std::vector<WhoLine> dressed;
+ 			for (std::uint32_t id : DressedIDs()) {
+ 				if (std::find(listed.begin(), listed.end(), id) != listed.end())
+@@ -3062,13 +3066,13 @@
+ 				dressed.push_back({ ActorName(a), id, loaded });
+ 			}
+ 			if (!dressed.empty()) {
+-				m_who.push_back({ "DRESSED", 0, false });
++				m_who.push_back({ "已换装", 0, false });
+ 				for (auto & d : dressed)
+ 					m_who.push_back(d);
+ 			}
+ 			m_whoScroll = 0;
+ 			RefreshWho();
+-			Status("Pick who to dress.  Greyed out = not nearby now.");
++			Status("选择为谁换装。灰色：当前不在附近。");
+ 		}
+ 
+ 		void WardrobeMenu::RefreshWho()
+@@ -3106,7 +3110,7 @@
+ 				return;
+ 			RE::Actor * a = ActorByID(id);
+ 			if (const char * why = CantDress(a)) {
+-				Status(ActorName(a) + " " + why + ".");
++				Status(ActorName(a) + why + "。");
+ 				return;
+ 			}
+ 			const bool closet = m_view == View::kPicker && m_closet;	// 2.5: the CLOSET stays open for the new person
+@@ -3251,7 +3255,7 @@
+ 				m_stylePreview = -3;	// try the line under the mouse again, with or without the other pieces
+ 				m_styleHoverSince = GetTickCount64();
+ 				RefreshStyle();
+-				Status(s_styleAll ? "ALL PIECES on: a style also goes on every other shown piece that has it." : "ALL PIECES off: only this piece.");
++				Status(s_styleAll ? "所有部件开：同时应用到其他有该样式的部件" : "所有部件关：仅应用到这一件");
+ 				return;
+ 			}
+ 			if (m_styleOpen)
+@@ -3270,7 +3274,7 @@
+ 					const WhoLine w = m_who[idx];
+ 					OpenWho(false);
+ 					if (!w.enabled && w.id != kPlayerID) {
+-						Status(w.text + " isn't nearby (or can't be dressed now).");
++						Status(w.text + "不在附近（或现在无法换装）。");
+ 						return;
+ 					}
+ 					if (!AskLeave(Leave::kTarget, w.id)) {	// 2.10
+@@ -3339,15 +3343,15 @@
+ 			if (name == "editLooks") {
+ 				RE::Actor * a = Target();
+ 				if (ClosetDirty()) {	// 2.10
+-					Status("APPLY or RESET ALL first.");
++					Status("请先点应用或全部重置。");
+ 					return;
+ 				}
+ 				if (!LooksMenuInstalled()) {
+-					Status("LooksMenu isn't installed.");
++					Status("未安装 LooksMenu。");
+ 					return;
+ 				}
+ 				if (const char * why = (m_target == kPlayerID ? nullptr : CantDress(a))) {
+-					Status(ActorName(a) + " " + why + ".");
++					Status(ActorName(a) + why + "。");
+ 					return;
+ 				}
+ 				const std::uint32_t id = m_target;
+@@ -3387,7 +3391,7 @@
+ 				SetLook(m_target, l, "hide all");
+ 				RefreshRows();
+ 				RefreshTop();
+-				Status("Everything hidden.  RESET ALL brings your real gear back.");
++				Status("已全部隐藏。全部重置可恢复实际装备。");
+ 				return;
+ 			}
+ 			if (name == "resetAll") {
+@@ -3395,7 +3399,7 @@
+ 				SetLook(m_target, Look(), "reset all");	// empty look = back to the real gear everywhere
+ 				RefreshRows();
+ 				RefreshTop();
+-				Status("Back to the real look.");
++				Status("已恢复为实际外观。");
+ 				return;
+ 			}
+ 			if (name == "allSlots") {
+@@ -3415,10 +3419,10 @@
+ 						SetHolsterKey(0);
+ 						const bool saved = SaveOutfits();
+ 						RefreshRows();
+-						Status(saved ? KeyComboName(hk) + " no longer hides holstered weapons." : "Could not write Outfits.json - see WastelandWardrobe.log");
++						Status(saved ? KeyComboName(hk) + " 不再用于隐藏收起的武器。" : "无法写入 Outfits.json，详见 WastelandWardrobe.log");
+ 					} else {
+ 						RefreshRows();
+-						Status("No key for holstered weapons.");
++						Status("收起的武器未设置按键。");
+ 					}
+ 					return;
+ 				}
+@@ -3429,7 +3433,7 @@
+ 				const bool hide = !HolsterHidden(m_target);	// 2.3
+ 				SetHolsterHidden(m_target, hide);
+ 				RefreshRows();
+-				Status(hide ? "Holstered weapons hidden.  Drawn weapons still show." : "Holstered weapons shown again.");
++				Status(hide ? "已隐藏收起的武器，手持武器仍会显示。" : "已重新显示收起的武器。");
+ 				return;
+ 			}
+ 			if ((i = Index(name, "eye")) >= 0 && m_rowScroll + i < static_cast<int>(m_rows.size())) {
+@@ -3474,10 +3478,10 @@
+ 			if (name == "matchMode") {	// 2.6
+ 				SetClosetMatch(!ClosetMatch());
+ 				SaveOutfits();
+-				SetLabel("matchMode", ClosetMatch() ? "MATCH: ON" : "MATCH: OFF");
++				SetLabel("matchMode", ClosetMatch() ? "匹配：开" : "匹配：关");
+ 				Highlight("matchMode", ClosetMatch());
+-				SetStr(R(), m_pickTitle, "text", ClosetMatch() ? "CLOSET: click to put on / take off" : "CLOSET: click an item, then where it goes");
+-				Status(ClosetMatch() ? "MATCH on: a click puts the item on its own slots." : "MATCH off: a click asks which area it goes on.");
++				SetStr(R(), m_pickTitle, "text", ClosetMatch() ? "衣柜：点击穿上 / 脱下" : "衣柜：点击物品，再选部位");
++				Status(ClosetMatch() ? "匹配开：点击将物品穿到它自己的槽位。" : "匹配关：点击后选择穿到哪个部位。");
+ 				return;
+ 			}
+ 			if (name == "searchBox") {
+@@ -3545,7 +3549,7 @@
+ 					Filter();
+ 				else
+ 					RefreshPicker();
+-				Status("All hidden (not applied yet).");
++				Status("已全部隐藏（尚未应用）。");
+ 				return;
+ 			}
+ 			if (name == "closetReset" && InCloset()) {	// 2.10: the draft back to WEARING
+@@ -3556,7 +3560,7 @@
+ 					Filter();
+ 				else
+ 					RefreshPicker();
+-				Status("Back to what WEARING has.");
++				Status("已恢复为穿着页的内容。");
+ 				return;
+ 			}
+ 			if (name == "closetApply" && InCloset()) {	// 2.10
+@@ -3567,7 +3571,7 @@
+ 				else
+ 					RefreshPicker();
+ 				RefreshTop();
+-				Status(had ? "Applied: WEARING has it now." : "Nothing new to apply.");
++				Status(had ? "已应用：穿着页已包含这些改动。" : "没有可应用的新内容。");
+ 				return;
+ 			}
+ 			if ((i = Index(name, "rfav")) >= 0 && !m_modOpen && m_resScroll + i < static_cast<int>(m_results.size())) {
+@@ -3636,7 +3640,7 @@
+ 						m_overConfirm = clash;
+ 						m_outScroll = std::clamp(clash, 0, std::max(0, static_cast<int>(outs.size()) - kOutPool));
+ 						RefreshOutfits();
+-						Status("\"" + outs[clash].name + "\" exists.  Click SAVE again to save over it.");
++						Status("\"" + outs[clash].name + "\" 已存在。再点一次保存即可覆盖。");
+ 						return;
+ 					}
+ 					m_overConfirm = -1;
+@@ -3647,7 +3651,7 @@
+ 				const bool saved = SaveOutfits();
+ 				RefreshOutfits();
+ 				if (!saved)
+-					Status("Could not write Outfits.json - see WastelandWardrobe.log");
++					Status("无法写入 Outfits.json，详见 WastelandWardrobe.log");
+ 				return;
+ 			}
+ 			// 2.11: OTHER list (SAVE OVER / RENAME / DELETE) - the clicks go on to the old per-row handlers
+@@ -3700,10 +3704,10 @@
+ 						o.key = 0;
+ 						const bool saved = SaveOutfits();
+ 						RefreshOutfits();
+-						Status(saved ? was + " removed from \"" + Cut(o.name, 24) + "\"." : "Could not write Outfits.json - see WastelandWardrobe.log");
++						Status(saved ? was + " 已从 \"" + Cut(o.name, 24) + "\" 移除。" : "无法写入 Outfits.json，详见 WastelandWardrobe.log");
+ 					} else {
+ 						RefreshOutfits();
+-						Status("No key for \"" + Cut(o.name, 24) + "\".");
++						Status("没有为 \"" + Cut(o.name, 24) + "\" 设置按键。");
+ 					}
+ 					return;
+ 				}
+@@ -3718,7 +3722,7 @@
+ 					l.hide = kFullHide;	// the exact look: no real gear shows
+ 				ForgetHiddenShown(m_target, 0);
+ 				SetLook(m_target, l, ("outfit " + o.name).c_str());
+-				Status("Wearing " + o.name + ".");	// stays on OUTFITS, so you can try the next one
++				Status("已穿上 " + o.name + "。");	// stays on OUTFITS, so you can try the next one
+ 				return;
+ 			}
+ 			if ((i = Index(name, "ren")) >= 0 && m_outScroll + i < static_cast<int>(Outfits().size())) {
+@@ -3727,7 +3731,7 @@
+ 				SetStr(R(), m_name, "text", Outfits()[m_renameIndex].name);
+ 				BeginTyping(m_name);
+ 				RefreshOutfits();
+-				Status("Type the new name, then Enter or SAVE NAME.");
++				Status("输入新名称，然后按回车或点保存名称。");
+ 				return;
+ 			}
+ 			if ((i = Index(name, "over")) >= 0 && m_outScroll + i < static_cast<int>(Outfits().size())) {
+@@ -3737,7 +3741,7 @@
+ 					m_overConfirm = idx;
+ 					m_deleteConfirm = -1;
+ 					RefreshOutfits();
+-					Status("Save the current look over \"" + Cut(outs[idx].name, 24) + "\"?  Click SURE? to do it.");
++					Status("用当前外观覆盖 \"" + Cut(outs[idx].name, 24) + "\"？再点一次确定即可。");
+ 					return;
+ 				}
+ 				Outfit o = MakeOutfit(outs[idx].name, outs[idx].full);	// keeps its name, type and star
+@@ -3749,7 +3753,7 @@
+ 				_MESSAGE("outfits: \"%s\" saved over (%s, %zu items)", n.c_str(), o.full ? "full look" : "changes", o.look.show.size());
+ 				const bool saved = SaveOutfits();
+ 				RefreshOutfits();
+-				Status(saved ? "Saved over \"" + Cut(n, 30) + "\"." : "Could not write Outfits.json - see WastelandWardrobe.log");
++				Status(saved ? "已覆盖保存 \"" + Cut(n, 30) + "\"。" : "无法写入 Outfits.json，详见 WastelandWardrobe.log");
+ 				return;
+ 			}
+ 			if ((i = Index(name, "del")) >= 0 && m_outScroll + i < static_cast<int>(Outfits().size())) {
+@@ -4249,7 +4253,7 @@
+ 						RefreshOutfits();
+ 					else if (m_view == View::kRows)
+ 						RefreshRows();
+-					Status("No change.");
++					Status("未更改。");
+ 				} else if (active) {
+ 					std::uint32_t got = 0;
+ 					for (int vk = 8; vk < 255; ++vk) {
+@@ -4342,7 +4346,7 @@
+ 			// things that end the dressing session
+ 			auto * p = RE::PlayerCharacter::GetSingleton();
+ 			if (p && (p->IsDead(false) || p->IsInCombat())) {
+-				RE::SendHUDMessage::ShowHUDMessage(p->IsDead(false) ? "Wardrobe closed." : "Wardrobe closed: you're in combat.", nullptr, false, false);
++				RE::SendHUDMessage::ShowHUDMessage(p->IsDead(false) ? "衣橱已关闭。" : "衣橱已关闭：你正处于战斗中。", nullptr, false, false);
+ 				RequestClose("combat / death");
+ 				return;
+ 			}
+@@ -4356,7 +4360,7 @@
+ 					Relight();
+ 					m_yaw = p ? p->GetHeading() : m_yaw;
+ 					SetView(m_view == View::kPicker ? View::kRows : m_view);
+-					Status("Back to you: " + n + " " + why + ".");
++					Status("已切回你自己：" + n + why + "。");
+ 				}
+ 			}
+ 
+@@ -4574,16 +4578,16 @@
+ 			return;	// typing somewhere
+ 		std::string why;
+ 		if (p->IsInCombat())
+-			why = "Not in combat.";
++			why = "战斗中无法使用。";
+ 		else if (!npc && InPowerArmor())
+-			why = "Step out of your power armor first.";
++			why = "请先脱下动力装甲。";
+ 		std::uint32_t target = kPlayerID;
+ 		if (why.empty() && npc) {
+ 			RE::Actor * a = PickNPC();
+ 			if (!a)
+-				why = "Look at someone first.";
++				why = "请先看向某个人。";
+ 			else if (const char * c = CantDress(a))
+-				why = ActorName(a) + " " + c + ".";
++				why = ActorName(a) + c + "。";
+ 			else
+ 				target = a->GetFormID();
+ 		}
+@@ -4610,7 +4614,7 @@
+ 		if (const std::uint32_t hk = HolsterKey(); hk && combo == hk) {
+ 			const bool hide = !HolsterHidden(kPlayerID);
+ 			SetHolsterHidden(kPlayerID, hide);
+-			const char * msg = hide ? "Holstered weapons hidden." : "Holstered weapons shown.";
++			const char * msg = hide ? "已隐藏收起的武器。" : "已显示收起的武器。";
+ 			_MESSAGE("holster key %s: %s", KeyComboName(combo).c_str(), msg);
+ 			RE::SendHUDMessage::ShowHUDMessage(msg, nullptr, false, false);
+ 			return;
+@@ -4625,17 +4629,17 @@
+ 				l.hide = kFullHide;	// the exact look: no real gear shows
+ 			ForgetHiddenShown(kPlayerID, 0);
+ 			SetLook(kPlayerID, l, ("key " + KeyComboName(combo) + ": outfit " + it->name).c_str());
+-			msg = "Wearing " + it->name + ".";
++			msg = "已穿上 " + it->name + "。";
+ 			if (InPowerArmor())
+-				msg += " (shows when you step out of your power armor)";
++				msg += "（脱下动力装甲后显示）";
+ 		} else if (combo == kLookToggleCombo) {
+ 			Look l = GetLook(kPlayerID);
+ 			if (l.Empty())
+-				msg = "No look to switch.";
++				msg = "没有可切换的外观。";
+ 			else {
+ 				l.enabled = !l.enabled;
+ 				SetLook(kPlayerID, l, l.enabled ? "key: look on" : "key: look off");
+-				msg = l.enabled ? "Look on." : "Look off.";
++				msg = l.enabled ? "外观已开启。" : "外观已关闭。";
+ 			}
+ 		} else
+ 			return;	// the outfit was deleted since
+@@ -4653,7 +4657,7 @@
+ 				return false;
+ 			if (target != kPlayerID && CantDress(ActorByID(target))) {
+ 				if (!quiet)
+-					RE::SendHUDMessage::ShowHUDMessage("Can't dress them now.", nullptr, false, false);
++					RE::SendHUDMessage::ShowHUDMessage("现在无法为对方换装。", nullptr, false, false);
+ 				target = kPlayerID;
+ 			}
+ 			if (target == kPlayerID && InPowerArmor())
+@@ -4714,7 +4718,7 @@
+ 			{
+ 				if (now - g_looksSince > 4000) {
+ 					_MESSAGE("looks: the wardrobe didn't get out of the way - LooksMenu not opened");
+-					RE::SendHUDMessage::ShowHUDMessage("LooksMenu didn't open.", nullptr, false, false);
++					RE::SendHUDMessage::ShowHUDMessage("LooksMenu 未能打开。", nullptr, false, false);
+ 					EndLooks(true);
+ 					return;
+ 				}
+@@ -4747,7 +4751,7 @@
+ 					_MESSAGE("looks: LooksMenu open");
+ 				} else if (now - g_looksSince > 5000) {
+ 					_MESSAGE("looks: LooksMenu did not open");
+-					RE::SendHUDMessage::ShowHUDMessage("LooksMenu didn't open.", nullptr, false, false);
++					RE::SendHUDMessage::ShowHUDMessage("LooksMenu 未能打开。", nullptr, false, false);
+ 					EndLooks(true);
+ 				}
+ 				return;
+@@ -4963,7 +4967,7 @@
+ 			Value fb, lb, ft, lt;
+ 			if (BarChild(Root(view), bar, "wwFreeze", &fb) && BarChild(Root(view), fb, "tf", &ft)) {
+ 				DrawBarButton(fb, freeze);
+-				SetStr(Root(view), ft, "text", freeze ? "FREEZE: ON" : "FREEZE: OFF");
++				SetStr(Root(view), ft, "text", freeze ? "冻结：开" : "冻结：关");
+ 			}
+ 			if (BarChild(Root(view), bar, "wwLight", &lb) && BarChild(Root(view), lb, "tf", &lt)) {
+ 				DrawBarButton(lb, light != 0);
+@@ -5085,7 +5089,7 @@
+ 				SetNum(hint, "height", 20);
+ 				SetBool(hint, "selectable", false);
+ 				SetBool(hint, "mouseEnabled", false);
+-				SetStr(r, hint, "text", "Right mouse drag: turn / up-down.  Wheel or Page Up / Down: zoom.");
++				SetStr(r, hint, "text", "右键拖动：旋转 / 上下移动。滚轮或 Page Up / Down：缩放。");
+ 				Call1(bar, "addChild", hint);
+ 			}
+ 			Call1(menu, "addChild", bar);
