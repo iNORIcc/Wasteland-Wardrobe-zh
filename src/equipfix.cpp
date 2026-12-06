@@ -57,38 +57,47 @@ namespace ww
 			if (!stillWorn || wornClash.empty())
 				return;
 
-			RE::AIProcess *             proc = a->currentProcess;
-			RE::MiddleHighProcessData * mh = proc ? proc->middleHigh : nullptr;
-			if (!mh) {
-				_MESSAGE("equipfix: %08X has no equipped-items list - nothing taken off", refID);
+			// the game keeps armor's "worn" state on the inventory stacks (not in the equipped-items list, which only holds
+			// weapons here). Copy what has to come off under the inventory lock; take it off after the lock is released.
+			struct Clash
+			{
+				RE::TESObjectARMO * armor;
+				RE::TBO_InstanceData * inst;
+				std::uint32_t        stackID;
+			};
+			std::vector<Clash> clash;
+			auto *             inv = a->inventoryList;
+			if (!inv)
 				return;
-			}
-			// copy what has to come off under the game's lock; take it off after the lock is released
-			std::vector<RE::EquippedItem> clash;
-			mh->equippedItemsLock.lock();
-			for (auto & it : mh->equippedItems) {
-				auto * w = AsArmor(it.item.object);
-				if (!w || w == n || !RealGear(w))
+			inv->rwLock.lock_read();
+			for (auto & item : inv->data) {
+				auto * w = AsArmor(item.object);
+				if (!w || w == n || !RealGear(w) || (w->bipedModelData.bipedObjectSlots & ns & hidden) == 0)
 					continue;
-				if ((w->bipedModelData.bipedObjectSlots & ns & hidden) != 0)
-					clash.push_back(it);
+				std::uint32_t idx = 0;
+				for (auto * s = item.stackData.get(); s; s = s->nextStack.get(), ++idx)
+					if (s->IsEquipped()) {
+						clash.push_back({ w, item.GetInstanceData(idx), idx });
+						break;
+					}
 			}
-			mh->equippedItemsLock.unlock();
+			inv->rwLock.unlock_read();
 
-			if (clash.empty()) {
-				_MESSAGE("equipfix: %s on %08X shares hidden slots with %zu worn item(s), but the game's equipped-items list has no entry for them - nothing taken off",
-					FormLabel(n).c_str(), refID, wornClash.size());
+			if (clash.empty())
 				return;
-			}
 			auto * mgr = RE::ActorEquipManager::GetSingleton();
 			if (!mgr)
 				return;
 			for (auto & c : clash) {
-				auto * w = AsArmor(c.item.object);
-				_MESSAGE("equipfix: %s put on for %08X; %s was still worn in hidden slot(s) %s - taking it off", FormLabel(n).c_str(), refID,
-					w ? FormLabel(w).c_str() : "?", w ? SlotList(w->bipedModelData.bipedObjectSlots & ns & hidden).c_str() : "?");
-				mgr->UnequipItem(a, &c, false);
+				_MESSAGE("equipfix: %s put on for %08X; %s (stack %u) was still worn in hidden slot(s) %s - taking it off", FormLabel(n).c_str(), refID,
+					FormLabel(c.armor).c_str(), c.stackID, SlotList(c.armor->bipedModelData.bipedObjectSlots & ns & hidden).c_str());
+				RE::BGSObjectInstance instance(c.armor, c.inst);
+				mgr->UnequipObject(a, &instance, 1, nullptr, c.stackID, false, true, false, true, nullptr);
 			}
+			// did it work? (the log tells what is still worn)
+			for (auto * w : WornArmor(a))
+				if (w != n && RealGear(w) && (w->bipedModelData.bipedObjectSlots & ns & hidden) != 0)
+					_MESSAGE("equipfix: WARNING %s is still worn after the unequip call", FormLabel(w).c_str());
 		}
 
 		class EquipSink final : public RE::BSTEventSink<RE::TESEquipEvent>
