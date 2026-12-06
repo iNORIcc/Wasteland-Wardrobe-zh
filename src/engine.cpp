@@ -108,6 +108,7 @@ namespace ww
 		s.freezeRedrawMs = std::clamp(static_cast<int>(IniInt("Menu", "FreezeRedrawMs", 150)), 0, 2000);
 		s.reopenAfterLooks = IniInt("Menu", "ReopenAfterLooks", 1) != 0;
 		s.looksCameraLeft = IniInt("Menu", "LooksCameraLeft", 1) != 0;
+		s.fixSlotConflict = IniInt("Fixes", "SlotConflict", 1) != 0;
 		g_set = s;
 	}
 

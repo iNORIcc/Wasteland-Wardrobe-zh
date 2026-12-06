@@ -1,5 +1,201 @@
---- 原版 src/menu.cpp
-+++ 汉化版 src/menu.cpp
+diff -ruN a_src/common.h b_src/common.h
+--- a_src/common.h	2026-12-06 03:08:28.219420921 +0000
++++ b_src/common.h	2026-12-06 03:08:28.236371573 +0000
+@@ -42,6 +42,7 @@
+ 		int   freezeRedrawMs = 150;	// FREEZE: how long time runs after the gear is redrawn
+ 		bool  reopenAfterLooks = true;	// EDIT LOOKS: the wardrobe opens again when LooksMenu closes
+ 		bool  looksCameraLeft = true;	// EDIT LOOKS: the wardrobe's camera frames the character on the left
++		bool  fixSlotConflict = true;	// Chinese build: wearing an item over a hidden slot takes the old one off
+ 	};
+ 	extern Settings              g_set;
+ 	extern std::filesystem::path g_dllDir;	// Data\F4SE\Plugins
+@@ -56,6 +57,8 @@
+ 	};
+ 	bool OnMain();
+ 	void LoadSettings();
++	void InstallEquipFix();	// Chinese build (equipfix.cpp)
++	void EquipFixHold(std::uint32_t ms);	// ignore equip events for a while (loading)
+ 
+ 	// ------------------------------------------------------------------ text helpers
+ 	std::string Lower(std::string_view utf8);	// lower case for search (all languages)
+diff -ruN a_src/engine.cpp b_src/engine.cpp
+--- a_src/engine.cpp	2026-12-06 03:08:28.221733858 +0000
++++ b_src/engine.cpp	2026-12-06 03:08:28.237733859 +0000
+@@ -108,6 +108,7 @@
+ 		s.freezeRedrawMs = std::clamp(static_cast<int>(IniInt("Menu", "FreezeRedrawMs", 150)), 0, 2000);
+ 		s.reopenAfterLooks = IniInt("Menu", "ReopenAfterLooks", 1) != 0;
+ 		s.looksCameraLeft = IniInt("Menu", "LooksCameraLeft", 1) != 0;
++		s.fixSlotConflict = IniInt("Fixes", "SlotConflict", 1) != 0;
+ 		g_set = s;
+ 	}
+ 
+diff -ruN a_src/equipfix.cpp b_src/equipfix.cpp
+--- a_src/equipfix.cpp	1970-01-01 00:00:00.000000000 +0000
++++ b_src/equipfix.cpp	2026-12-06 03:08:28.240897400 +0000
+@@ -0,0 +1,130 @@
++// Wasteland Wardrobe (Chinese build) - slot conflict fix (GPL-3.0-or-later, see LICENSE)
++//
++// Hiding a slot works by not putting the real armor on the body (AddToBiped is skipped). The game then seems to think
++// the slot is empty: wearing a second item for that slot does not take the first one off, so several items share one
++// slot and all of them give their stats. This listens for "item equipped" and, when the new item shares slots that the
++// look hides or covers with a shown item, takes the older real item off the way the game would have.
++//
++// Off with  [Fixes] SlotConflict=0  in WastelandWardrobe.ini.
++#include "common.h"
++
++#include <algorithm>
++
++namespace ww
++{
++	namespace
++	{
++		std::atomic<ULONGLONG> g_holdUntil{ 0 };
++
++		bool Holding() { return GetTickCount64() < g_holdUntil.load(); }
++
++		// armor the wardrobe treats as real gear (same test as WornArmor)
++		bool RealGear(RE::TESObjectARMO * a)
++		{
++			if (!a || (a->formFlags & 0x4) != 0)
++				return false;
++			const std::uint32_t s = a->bipedModelData.bipedObjectSlots;
++			return s != 0 && s != Slot(60);
++		}
++
++		void Resolve(std::uint32_t refID, std::uint32_t itemID)
++		{
++			if (!g_set.fixSlotConflict || Holding())
++				return;
++			RE::Actor * a = ActorByID(refID);
++			if (!a || ActorInPowerArmor(a))
++				return;
++			const Look look = GetLook(refID);
++			if (!look.enabled)
++				return;
++			const std::uint32_t hidden = look.hide | look.ShowMask();
++			if (hidden == 0)
++				return;
++			RE::TESObjectARMO * n = AsArmor(RE::TESForm::GetFormByID(itemID));
++			if (!RealGear(n))
++				return;
++			const std::uint32_t ns = n->bipedModelData.bipedObjectSlots;
++
++			// the new item must still be worn (the player may have taken it off again in the meantime)
++			bool                     stillWorn = false;
++			std::vector<RE::TESObjectARMO *> wornClash;
++			for (auto * w : WornArmor(a)) {
++				if (w == n)
++					stillWorn = true;
++				else if (RealGear(w) && (w->bipedModelData.bipedObjectSlots & ns & hidden) != 0)
++					wornClash.push_back(w);
++			}
++			if (!stillWorn || wornClash.empty())
++				return;
++
++			RE::AIProcess *             proc = a->currentProcess;
++			RE::MiddleHighProcessData * mh = proc ? proc->middleHigh : nullptr;
++			if (!mh) {
++				_MESSAGE("equipfix: %08X has no equipped-items list - nothing taken off", refID);
++				return;
++			}
++			// copy what has to come off under the game's lock; take it off after the lock is released
++			std::vector<RE::EquippedItem> clash;
++			mh->equippedItemsLock.lock();
++			for (auto & it : mh->equippedItems) {
++				auto * w = AsArmor(it.item.object);
++				if (!w || w == n || !RealGear(w))
++					continue;
++				if ((w->bipedModelData.bipedObjectSlots & ns & hidden) != 0)
++					clash.push_back(it);
++			}
++			mh->equippedItemsLock.unlock();
++
++			if (clash.empty()) {
++				_MESSAGE("equipfix: %s on %08X shares hidden slots with %zu worn item(s), but the game's equipped-items list has no entry for them - nothing taken off",
++					FormLabel(n).c_str(), refID, wornClash.size());
++				return;
++			}
++			auto * mgr = RE::ActorEquipManager::GetSingleton();
++			if (!mgr)
++				return;
++			for (auto & c : clash) {
++				auto * w = AsArmor(c.item.object);
++				_MESSAGE("equipfix: %s put on for %08X; %s was still worn in hidden slot(s) %s - taking it off", FormLabel(n).c_str(), refID,
++					w ? FormLabel(w).c_str() : "?", w ? SlotList(w->bipedModelData.bipedObjectSlots & ns & hidden).c_str() : "?");
++				mgr->UnequipItem(a, &c, false);
++			}
++		}
++
++		class EquipSink final : public RE::BSTEventSink<RE::TESEquipEvent>
++		{
++		public:
++			RE::BSEventNotifyControl ProcessEvent(const RE::TESEquipEvent & e, RE::BSTEventSource<RE::TESEquipEvent> *) override
++			{
++				if (!g_set.fixSlotConflict || !e.equipped || !e.actor || Holding())
++					return RE::BSEventNotifyControl::kContinue;
++				const std::uint32_t refID = e.actor->GetFormID();
++				const std::uint32_t itemID = e.baseObject;
++				// only people whose look hides or covers something can have the problem
++				const Look look = GetLook(refID);
++				if (!look.enabled || (look.hide | look.ShowMask()) == 0)
++					return RE::BSEventNotifyControl::kContinue;
++				// not inside the event: one frame later, when the game has finished its own equip work
++				if (const auto * task = F4SE::GetTaskInterface())
++					task->AddTask([refID, itemID]() { Resolve(refID, itemID); });
++				return RE::BSEventNotifyControl::kContinue;
++			}
++		};
++
++		EquipSink g_sink;
++	}
++
++	// loading screens and new games: equip events then are the game restoring state, not the player wearing something
++	void EquipFixHold(std::uint32_t ms) { g_holdUntil = GetTickCount64() + ms; }
++
++	void InstallEquipFix()
++	{
++		auto * src = RE::TESEquipEvent::GetEventSource();
++		if (!src) {
++			_MESSAGE("equipfix: equip event source not found - slot conflict fix is off");
++			return;
++		}
++		src->RegisterSink(&g_sink);
++		_MESSAGE("equipfix: listening for equip events (%s)", g_set.fixSlotConflict ? "on" : "off in the ini");
++	}
++}
+diff -ruN a_src/main.cpp b_src/main.cpp
+--- a_src/main.cpp	2026-12-06 03:08:28.228308303 +0000
++++ b_src/main.cpp	2026-12-06 03:08:28.245331067 +0000
+@@ -157,22 +157,26 @@
+ 				ww::RegisterMenu();
+ 				ww::BuildItemList();
+ 				ww::LoadOutfits();
++				ww::InstallEquipFix();
+ 				g_ready = true;
+ 				_MESSAGE("ready - press = in game for the wardrobe, - for the NPC you look at");
+ 			}
+ 			break;
+ 		case F4SE::MessagingInterface::kPreLoadGame:
++			ww::EquipFixHold(120000);
+ 			ww::CloseMenuNow("loading a save");
+ 			ww::ForgetWorld();
+ 			ww::ForgetDrawn();
+ 			break;
+ 		case F4SE::MessagingInterface::kNewGame:
++			ww::EquipFixHold(15000);
+ 			ww::CloseMenuNow("new game");
+ 			ww::ForgetWorld();
+ 			ww::ForgetDrawn();
+ 			ww::ClearAllLooks();
+ 			break;
+ 		case F4SE::MessagingInterface::kPostLoadGame:
++			ww::EquipFixHold(5000);
+ 			if (const auto * task = F4SE::GetTaskInterface())
+ 				task->AddTask([]() { ww::CleanLeftovers(); });
+ 			ww::PruneLooks("game loaded");
+diff -ruN a_src/menu.cpp b_src/menu.cpp
+--- a_src/menu.cpp	2026-12-06 03:08:28.231362927 +0000
++++ b_src/menu.cpp	2026-12-06 03:08:28.248308751 +0000
 @@ -41,8 +41,8 @@
  		constexpr int    kModPool = 12;	// plugin dropdown lines
  		constexpr int    kWhoPool = 16;	// WHO dropdown lines

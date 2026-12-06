@@ -157,22 +157,26 @@ namespace
 				ww::RegisterMenu();
 				ww::BuildItemList();
 				ww::LoadOutfits();
+				ww::InstallEquipFix();
 				g_ready = true;
 				_MESSAGE("ready - press = in game for the wardrobe, - for the NPC you look at");
 			}
 			break;
 		case F4SE::MessagingInterface::kPreLoadGame:
+			ww::EquipFixHold(120000);
 			ww::CloseMenuNow("loading a save");
 			ww::ForgetWorld();
 			ww::ForgetDrawn();
 			break;
 		case F4SE::MessagingInterface::kNewGame:
+			ww::EquipFixHold(15000);
 			ww::CloseMenuNow("new game");
 			ww::ForgetWorld();
 			ww::ForgetDrawn();
 			ww::ClearAllLooks();
 			break;
 		case F4SE::MessagingInterface::kPostLoadGame:
+			ww::EquipFixHold(5000);
 			if (const auto * task = F4SE::GetTaskInterface())
 				task->AddTask([]() { ww::CleanLeftovers(); });
 			ww::PruneLooks("game loaded");
