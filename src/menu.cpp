@@ -41,7 +41,7 @@ namespace ww
 		constexpr int    kModPool = 12;	// plugin dropdown lines
 		constexpr int    kWhoPool = 16;	// WHO dropdown lines
 		constexpr int    kStylePool = 12;	// 2.0: STYLE dropdown lines
-		constexpr int    kSlotPool = 20;	// 2.5: CLOSET slot pop-up lines (19 body areas + OTHER; 54-58 are one area each since the Chinese build)
+		constexpr int    kSlotPool = 16;	// 2.5: CLOSET slot pop-up lines (Chinese build: one line per slot the item covers)
 		constexpr double kSlotH = 22;
 		constexpr double kStyleX = 140, kStyleW = kPW - 16 - 140;
 		constexpr double kBtnH = 24;
@@ -74,26 +74,39 @@ namespace ww
 			bool          emptyRow;	// listed even when nothing is worn there
 		};
 		const Group kGroups[] = {
-			{ "头部", Slot(30) | Slot(31) | Slot(46), true },
-			{ "眼部", Slot(47), true },
-			{ "面部", Slot(48) | Slot(49), true },
-			{ "颈部", Slot(50), true },
-			{ "服装", Slot(33), true },
-			{ "内衬", Slot(36) | Slot(37) | Slot(38) | Slot(39) | Slot(40), false },
-			{ "胸甲", Slot(41), true },
-			{ "左臂护甲", Slot(42), true },
-			{ "右臂护甲", Slot(43), true },
-			{ "左腿护甲", Slot(44), true },
-			{ "右腿护甲", Slot(45), true },
-			{ "手部", Slot(34) | Slot(35), false },
-			{ "戒指", Slot(51), false },
-			{ "额外 54", Slot(54), false },
-			{ "额外 55", Slot(55), false },
-			{ "额外 56", Slot(56), false },
-			{ "额外 57", Slot(57), false },
-			{ "额外 58", Slot(58), false },
-			{ "背部 / 盾牌", Slot(59), false },
-			{ "其他", 0xFFFFFFFFu, false },
+			{ "槽位30", Slot(30), false },
+			{ "槽位31", Slot(31), false },
+			{ "槽位32", Slot(32), false },
+			{ "槽位33", Slot(33), false },
+			{ "槽位34", Slot(34), false },
+			{ "槽位35", Slot(35), false },
+			{ "槽位36", Slot(36), false },
+			{ "槽位37", Slot(37), false },
+			{ "槽位38", Slot(38), false },
+			{ "槽位39", Slot(39), false },
+			{ "槽位40", Slot(40), false },
+			{ "槽位41", Slot(41), false },
+			{ "槽位42", Slot(42), false },
+			{ "槽位43", Slot(43), false },
+			{ "槽位44", Slot(44), false },
+			{ "槽位45", Slot(45), false },
+			{ "槽位46", Slot(46), false },
+			{ "槽位47", Slot(47), false },
+			{ "槽位48", Slot(48), false },
+			{ "槽位49", Slot(49), false },
+			{ "槽位50", Slot(50), false },
+			{ "槽位51", Slot(51), false },
+			{ "槽位52", Slot(52), false },
+			{ "槽位53", Slot(53), false },
+			{ "槽位54", Slot(54), false },
+			{ "槽位55", Slot(55), false },
+			{ "槽位56", Slot(56), false },
+			{ "槽位57", Slot(57), false },
+			{ "槽位58", Slot(58), false },
+			{ "槽位59", Slot(59), false },
+			{ "槽位60", Slot(60), false },
+			{ "槽位61", Slot(61), false },
+			{ "其他", 0xFFFFFFFFu, false },	// (every slot has its own row now; nothing falls in here)
 		};
 		constexpr int kOtherGroup = static_cast<int>(std::size(kGroups)) - 1;
 
@@ -108,20 +121,7 @@ namespace ww
 
 		std::string AreaList(std::uint32_t mask)
 		{
-			std::string s;
-			for (int i = 0; i < kOtherGroup && mask; ++i)
-				if (mask & kGroups[i].slots) {
-					if (!s.empty())
-						s += ", ";
-					s += kGroups[i].name;
-					mask &= ~kGroups[i].slots;
-				}
-			if (mask) {
-				if (!s.empty())
-					s += ", ";
-				s += "槽位 " + SlotList(mask);
-			}
-			return s;
+			return mask ? "槽位 " + SlotList(mask) : std::string();
 		}
 
 		// 2.7: one row per body area, always (user: arm / leg rows were missing). Rows used to be made per real item, so one
@@ -1291,6 +1291,7 @@ namespace ww
 			}
 			Show(m_leaveBox, false);
 			m_built = true;
+			s_allSlots = g_set.showEmptySlots;	// Chinese build: the ini sets the start state, the button changes it for the session
 			m_allSlots = s_allSlots;
 			SetView(View::kRows);
 		}
@@ -1299,6 +1300,7 @@ namespace ww
 		{
 			m_rowsView = Clip(m_panel, "rowsView", 0, 0);
 			AddListener(R(), m_rowsView, "mouseWheel", m_onWheel);
+			Button(m_rowsView, "allSlots", kPW - 16 - 30 - 8 - 120 - 8 - 130, 14, 130, "空槽位：显示");	// Chinese build: list empty slots or not
 			for (int i = 0; i < kRowPool; ++i) {
 				const double y = kContentY + i * kRowH;
 				auto & r = m_rowUI[i];
@@ -1862,6 +1864,9 @@ namespace ww
 		{
 			const Look look = TargetLook();
 			m_rows = BuildRows(Target(), look);
+			if (!m_allSlots)	// Chinese build: only slots with something worn, shown or hidden (and the weapons row)
+				std::erase_if(m_rows, [](const Row & r) { return !r.weapons && !r.shown && !r.real && !r.hidden; });
+			SetLabel("allSlots", m_allSlots ? "空槽位：显示" : "空槽位：隐藏");
 			const int maxScroll = std::max(0, static_cast<int>(m_rows.size()) - kRowPool);
 			m_rowScroll = std::clamp(m_rowScroll, 0, maxScroll);
 			for (int i = 0; i < kRowPool; ++i) {
@@ -2184,8 +2189,9 @@ namespace ww
 			const Look &        look = m_pickBase;	// the kept look (the pop-up shows what is there now)
 			const auto          worn = WornArmor(Target());
 			m_slotGroups.clear();
-			for (int g = 0; g < kOtherGroup; ++g)
-				m_slotGroups.push_back(g);
+			for (int g = 0; g < kOtherGroup && static_cast<int>(m_slotGroups.size()) < kSlotPool; ++g)
+				if (slots & kGroups[g].slots)
+					m_slotGroups.push_back(g);
 			if (main == kOtherGroup)
 				m_slotGroups.push_back(kOtherGroup);	// slots no named area has (52, 53, 60, 61)
 			SetStr(R(), m_slotTitle, "text", "穿上：  " + Cut(it.name, 40));

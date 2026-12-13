@@ -1,15 +1,16 @@
 diff -ruN a_src/common.h b_src/common.h
---- a_src/common.h	2026-12-06 03:45:51.008502172 +0000
-+++ b_src/common.h	2026-12-06 03:45:51.022686704 +0000
-@@ -42,6 +42,7 @@
+--- a_src/common.h	2026-12-13 03:43:20.447710371 +0000
++++ b_src/common.h	2026-12-13 03:43:20.464084901 +0000
+@@ -42,6 +42,8 @@
  		int   freezeRedrawMs = 150;	// FREEZE: how long time runs after the gear is redrawn
  		bool  reopenAfterLooks = true;	// EDIT LOOKS: the wardrobe opens again when LooksMenu closes
  		bool  looksCameraLeft = true;	// EDIT LOOKS: the wardrobe's camera frames the character on the left
++		bool  showEmptySlots = true;	// Chinese build: WEARING lists every slot (false: only slots with something in them)
 +		bool  fixSlotConflict = true;	// Chinese build: wearing an item over a hidden slot takes the old one off
  	};
  	extern Settings              g_set;
  	extern std::filesystem::path g_dllDir;	// Data\F4SE\Plugins
-@@ -56,6 +57,8 @@
+@@ -56,6 +58,8 @@
  	};
  	bool OnMain();
  	void LoadSettings();
@@ -19,19 +20,20 @@ diff -ruN a_src/common.h b_src/common.h
  	// ------------------------------------------------------------------ text helpers
  	std::string Lower(std::string_view utf8);	// lower case for search (all languages)
 diff -ruN a_src/engine.cpp b_src/engine.cpp
---- a_src/engine.cpp	2026-12-06 03:45:51.011503651 +0000
-+++ b_src/engine.cpp	2026-12-06 03:45:51.024951737 +0000
-@@ -108,6 +108,7 @@
+--- a_src/engine.cpp	2026-12-13 03:43:20.449780552 +0000
++++ b_src/engine.cpp	2026-12-13 03:43:20.466170459 +0000
+@@ -108,6 +108,8 @@
  		s.freezeRedrawMs = std::clamp(static_cast<int>(IniInt("Menu", "FreezeRedrawMs", 150)), 0, 2000);
  		s.reopenAfterLooks = IniInt("Menu", "ReopenAfterLooks", 1) != 0;
  		s.looksCameraLeft = IniInt("Menu", "LooksCameraLeft", 1) != 0;
++		s.showEmptySlots = IniInt("Menu", "ShowEmptySlots", 1) != 0;
 +		s.fixSlotConflict = IniInt("Fixes", "SlotConflict", 1) != 0;
  		g_set = s;
  	}
  
 diff -ruN a_src/equipfix.cpp b_src/equipfix.cpp
 --- a_src/equipfix.cpp	1970-01-01 00:00:00.000000000 +0000
-+++ b_src/equipfix.cpp	2026-12-06 03:45:51.027189093 +0000
++++ b_src/equipfix.cpp	2026-12-13 03:43:20.468564728 +0000
 @@ -0,0 +1,139 @@
 +// Wasteland Wardrobe (Chinese build) - slot conflict fix (GPL-3.0-or-later, see LICENSE)
 +//
@@ -173,8 +175,8 @@ diff -ruN a_src/equipfix.cpp b_src/equipfix.cpp
 +	}
 +}
 diff -ruN a_src/main.cpp b_src/main.cpp
---- a_src/main.cpp	2026-12-06 03:45:51.015788456 +0000
-+++ b_src/main.cpp	2026-12-06 03:45:51.031236339 +0000
+--- a_src/main.cpp	2026-12-13 03:43:20.456544285 +0000
++++ b_src/main.cpp	2026-12-13 03:43:20.473653272 +0000
 @@ -157,22 +157,26 @@
  				ww::RegisterMenu();
  				ww::BuildItemList();
@@ -203,20 +205,20 @@ diff -ruN a_src/main.cpp b_src/main.cpp
  				task->AddTask([]() { ww::CleanLeftovers(); });
  			ww::PruneLooks("game loaded");
 diff -ruN a_src/menu.cpp b_src/menu.cpp
---- a_src/menu.cpp	2026-12-06 03:45:51.017961683 +0000
-+++ b_src/menu.cpp	2026-12-06 03:45:51.033327404 +0000
+--- a_src/menu.cpp	2026-12-13 03:43:20.459303888 +0000
++++ b_src/menu.cpp	2026-12-13 03:43:20.476222389 +0000
 @@ -41,8 +41,8 @@
  		constexpr int    kModPool = 12;	// plugin dropdown lines
  		constexpr int    kWhoPool = 16;	// WHO dropdown lines
  		constexpr int    kStylePool = 12;	// 2.0: STYLE dropdown lines
 -		constexpr int    kSlotPool = 16;	// 2.5: CLOSET slot pop-up lines (15 body areas + OTHER)
 -		constexpr double kSlotH = 24;
-+		constexpr int    kSlotPool = 20;	// 2.5: CLOSET slot pop-up lines (19 body areas + OTHER; 54-58 are one area each since the Chinese build)
++		constexpr int    kSlotPool = 16;	// 2.5: CLOSET slot pop-up lines (Chinese build: one line per slot the item covers)
 +		constexpr double kSlotH = 22;
  		constexpr double kStyleX = 140, kStyleW = kPW - 16 - 140;
  		constexpr double kBtnH = 24;
  		constexpr double kStatusY = kPH - 50;
-@@ -74,22 +74,26 @@
+@@ -74,22 +74,39 @@
  			bool          emptyRow;	// listed even when nothing is worn there
  		};
  		const Group kGroups[] = {
@@ -236,38 +238,64 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
 -			{ "EXTRA", Slot(54) | Slot(55) | Slot(56) | Slot(57) | Slot(58), false },
 -			{ "BACK / SHIELD", Slot(59), false },
 -			{ "OTHER", 0xFFFFFFFFu, false },
-+			{ "头部", Slot(30) | Slot(31) | Slot(46), true },
-+			{ "眼部", Slot(47), true },
-+			{ "面部", Slot(48) | Slot(49), true },
-+			{ "颈部", Slot(50), true },
-+			{ "服装", Slot(33), true },
-+			{ "内衬", Slot(36) | Slot(37) | Slot(38) | Slot(39) | Slot(40), false },
-+			{ "胸甲", Slot(41), true },
-+			{ "左臂护甲", Slot(42), true },
-+			{ "右臂护甲", Slot(43), true },
-+			{ "左腿护甲", Slot(44), true },
-+			{ "右腿护甲", Slot(45), true },
-+			{ "手部", Slot(34) | Slot(35), false },
-+			{ "戒指", Slot(51), false },
-+			{ "额外 54", Slot(54), false },
-+			{ "额外 55", Slot(55), false },
-+			{ "额外 56", Slot(56), false },
-+			{ "额外 57", Slot(57), false },
-+			{ "额外 58", Slot(58), false },
-+			{ "背部 / 盾牌", Slot(59), false },
-+			{ "其他", 0xFFFFFFFFu, false },
++			{ "槽位30", Slot(30), false },
++			{ "槽位31", Slot(31), false },
++			{ "槽位32", Slot(32), false },
++			{ "槽位33", Slot(33), false },
++			{ "槽位34", Slot(34), false },
++			{ "槽位35", Slot(35), false },
++			{ "槽位36", Slot(36), false },
++			{ "槽位37", Slot(37), false },
++			{ "槽位38", Slot(38), false },
++			{ "槽位39", Slot(39), false },
++			{ "槽位40", Slot(40), false },
++			{ "槽位41", Slot(41), false },
++			{ "槽位42", Slot(42), false },
++			{ "槽位43", Slot(43), false },
++			{ "槽位44", Slot(44), false },
++			{ "槽位45", Slot(45), false },
++			{ "槽位46", Slot(46), false },
++			{ "槽位47", Slot(47), false },
++			{ "槽位48", Slot(48), false },
++			{ "槽位49", Slot(49), false },
++			{ "槽位50", Slot(50), false },
++			{ "槽位51", Slot(51), false },
++			{ "槽位52", Slot(52), false },
++			{ "槽位53", Slot(53), false },
++			{ "槽位54", Slot(54), false },
++			{ "槽位55", Slot(55), false },
++			{ "槽位56", Slot(56), false },
++			{ "槽位57", Slot(57), false },
++			{ "槽位58", Slot(58), false },
++			{ "槽位59", Slot(59), false },
++			{ "槽位60", Slot(60), false },
++			{ "槽位61", Slot(61), false },
++			{ "其他", 0xFFFFFFFFu, false },	// (every slot has its own row now; nothing falls in here)
  		};
  		constexpr int kOtherGroup = static_cast<int>(std::size(kGroups)) - 1;
  
-@@ -115,7 +119,7 @@
- 			if (mask) {
- 				if (!s.empty())
- 					s += ", ";
+@@ -104,20 +121,7 @@
+ 
+ 		std::string AreaList(std::uint32_t mask)
+ 		{
+-			std::string s;
+-			for (int i = 0; i < kOtherGroup && mask; ++i)
+-				if (mask & kGroups[i].slots) {
+-					if (!s.empty())
+-						s += ", ";
+-					s += kGroups[i].name;
+-					mask &= ~kGroups[i].slots;
+-				}
+-			if (mask) {
+-				if (!s.empty())
+-					s += ", ";
 -				s += "slots " + SlotList(mask);
-+				s += "槽位 " + SlotList(mask);
- 			}
- 			return s;
+-			}
+-			return s;
++			return mask ? "槽位 " + SlotList(mask) : std::string();
  		}
+ 
+ 		// 2.7: one row per body area, always (user: arm / leg rows were missing). Rows used to be made per real item, so one
 @@ -159,7 +163,7 @@
  			if (actor) {
  				Row w;
@@ -394,7 +422,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			BuildHelp(fs);	// last, so it sits on top of everything
  
  			BuildRowsView();
-@@ -1277,13 +1281,13 @@
+@@ -1277,16 +1281,17 @@
  				SetBool(back, "buttonMode", false);
  				Box(back, 0, 0, kPW - 100, 118, 0x0A0A0A, 0.98, 1.0, kAccent);
  			}
@@ -412,7 +440,19 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			}
  			Show(m_leaveBox, false);
  			m_built = true;
-@@ -1305,11 +1309,11 @@
++			s_allSlots = g_set.showEmptySlots;	// Chinese build: the ini sets the start state, the button changes it for the session
+ 			m_allSlots = s_allSlots;
+ 			SetView(View::kRows);
+ 		}
+@@ -1295,6 +1300,7 @@
+ 		{
+ 			m_rowsView = Clip(m_panel, "rowsView", 0, 0);
+ 			AddListener(R(), m_rowsView, "mouseWheel", m_onWheel);
++			Button(m_rowsView, "allSlots", kPW - 16 - 30 - 8 - 120 - 8 - 130, 14, 130, "空槽位：显示");	// Chinese build: list empty slots or not
+ 			for (int i = 0; i < kRowPool; ++i) {
+ 				const double y = kContentY + i * kRowH;
+ 				auto & r = m_rowUI[i];
+@@ -1305,11 +1311,11 @@
  				r.group = Text(r.clip, m_fDim, 22, 7, 118, 20);
  				r.item = Text(r.clip, m_fText, 142, 4, 246, 24);
  				const std::string n = std::to_string(i);
@@ -427,7 +467,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				if (auto it = m_buttons.find("rst" + n); it != m_buttons.end()) {
  					Value g;
  					if (it->second.Get("graphics", &g)) {	// 2.8: a round undo arrow (most of a circle + a filled arrow head)
-@@ -1370,8 +1374,8 @@
+@@ -1370,8 +1376,8 @@
  			SetBool(m_infoText, "multiline", true);
  			SetBool(m_infoText, "wordWrap", true);
  			Show(m_infoPanel, false);
@@ -438,7 +478,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			BuildStyleDrop();	// over the rows
  		}
  
-@@ -1388,7 +1392,7 @@
+@@ -1388,7 +1394,7 @@
  				AddListener(R(), r.clip, "rollOut", m_onOver);
  				AddListener(R(), r.clip, "mouseWheel", m_onWheel);
  			}
@@ -447,7 +487,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			Show(m_styleDrop, false);
  		}
  
-@@ -1413,7 +1417,7 @@
+@@ -1413,7 +1419,7 @@
  			for (int gi = 0; gi < static_cast<int>(groups.size()); ++gi) {
  				const StyleGroup & g = groups[gi];
  				m_styleLines.push_back({ g.label, "", true, gi, nullptr });
@@ -456,7 +496,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				for (StyleMod * m : g.options)
  					m_styleLines.push_back({ StyleName(m), "", false, gi, m });
  			}
-@@ -1439,7 +1443,7 @@
+@@ -1439,7 +1445,7 @@
  					HasStyles(a);
  			RefreshStyle();
  			_MESSAGE("menu: STYLE list for %s (%zu line(s))", FormLabel(item).c_str(), m_styleLines.size());
@@ -465,7 +505,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  		}
  
  		void WardrobeMenu::CloseStyle(bool keepPreview)
-@@ -1487,7 +1491,7 @@
+@@ -1487,7 +1493,7 @@
  				Color(ui.name, L.header ? kAccent : kText);
  				SetStr(R(), ui.mod, "text", L.note);
  			}
@@ -474,7 +514,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			Highlight("styleAll", s_styleAll);
  		}
  
-@@ -1550,10 +1554,10 @@
+@@ -1550,10 +1556,10 @@
  			CloseStyle(true);
  			RefreshRows();
  			RefreshTop();
@@ -488,7 +528,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  		}
  
  		// hover preview in the STYLE list: the style under the mouse is drawn after a short rest
-@@ -1588,10 +1592,10 @@
+@@ -1588,10 +1594,10 @@
  		{
  			m_pickView = Clip(m_panel, "pickView", 0, 0);
  			m_pickTitle = Text(m_pickView, m_fAccent, 16, kContentY - 4, 420, 24);
@@ -502,7 +542,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			m_searchBox = Hot(m_pickView, "searchBox", 86, kContentY + 28);
  			Box(m_searchBox, 0, 0, 330, 26, 0x000000, 0.8, 0.9);
  			m_search = Text(m_pickView, m_fBox, 90, kContentY + 30, 322, 24);
-@@ -1600,22 +1604,22 @@
+@@ -1600,22 +1606,22 @@
  			AddListener(R(), m_search, "change", m_onChange);
  			Button(m_pickView, "searchClear", 420, kContentY + 29, 26, "X", true);
  			// plugin filter + any slot
@@ -534,7 +574,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				r.mod = Text(r.clip, m_fDim, 330, 5, kResW - 334, 20);
  				// 2.12: STYLES is a small amber paintbrush (drawn upright around 0,0, then turned 45 degrees)
  				r.brush = Clip(r.clip, "brush" + std::to_string(i), 317, 12);
-@@ -1653,14 +1657,14 @@
+@@ -1653,14 +1659,14 @@
  			m_modDrop = Clip(m_pickView, "modDrop", 16, kContentY + 90);
  			Box(m_modDrop, 0, 0, kPW - 32, 36 + kModPool * kResH + 8, 0x0A0A0A, 0.97, 0.9);
  			AddListener(R(), m_modDrop, "mouseWheel", m_onWheel);
@@ -551,7 +591,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			for (int i = 0; i < kModPool; ++i) {
  				auto & r = m_modUI[i];
  				r.clip = Hot(m_modDrop, "mod" + std::to_string(i), 4, 36 + i * kResH);
-@@ -1676,7 +1680,7 @@
+@@ -1676,7 +1682,7 @@
  			Box(m_slotDrop, 0, 0, sw, 40 + kSlotPool * kSlotH + 8, 0x0A0A0A, 0.97, 0.9);
  			AddListener(R(), m_slotDrop, "mouseWheel", m_onWheel);
  			m_slotTitle = Text(m_slotDrop, m_fAccent, 8, 8, sw - 16 - 90, 24);
@@ -560,7 +600,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			for (int i = 0; i < kSlotPool; ++i) {
  				auto & r = m_slotUI[i];
  				r.clip = Hot(m_slotDrop, "slot" + std::to_string(i), 4, 40 + i * kSlotH);
-@@ -1691,14 +1695,14 @@
+@@ -1691,14 +1697,14 @@
  		void WardrobeMenu::BuildOutfitsView()
  		{
  			m_outView = Clip(m_panel, "outView", 0, 0);
@@ -578,7 +618,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			for (int i = 0; i < kOutPool; ++i) {
  				auto & o = m_outUI[i];
  				o.clip = Clip(m_outView, "out" + std::to_string(i), 12, kOutY + i * kOutH);
-@@ -1710,9 +1714,9 @@
+@@ -1710,9 +1716,9 @@
  				o.tag = Text(o.clip, m_fTag, 286, 8, 44, 20);
  				const std::string n = std::to_string(i);
  				// 2.12: WEAR and OTHER narrower (OTHER's label centred left of its arrow)
@@ -591,7 +631,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				if (auto it = m_labels.find("oth" + n); it != m_labels.end())
  					SetNum(it->second, "width", 50.0);
  				Arrow("oth" + n);
-@@ -1720,9 +1724,9 @@
+@@ -1720,9 +1726,9 @@
  			// 2.11: the OTHER list (one, moved under the row's OTHER button)
  			m_otherDrop = Clip(m_outView, "otherDrop", 0, 0);
  			Box(m_otherDrop, 0, 0, 108, 3 * (kBtnH + 4) + 6, 0x0A0A0A, 0.97, 0.9);
@@ -604,7 +644,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			Show(m_otherDrop, false);
  			// 2.11: hover box
  			m_outTip = Clip(m_outView, "outTip", 40, 0);
-@@ -1842,10 +1846,10 @@
+@@ -1842,10 +1848,10 @@
  		void WardrobeMenu::RefreshTop()
  		{
  			const Look l = TargetLook();
@@ -617,7 +657,17 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			Highlight("tabRows", m_view == View::kRows || (m_view == View::kPicker && !m_closet));
  			Highlight("tabOutfits", m_view == View::kOutfits);
  			Highlight("tabCloset", m_view == View::kPicker && m_closet);
-@@ -1879,12 +1883,12 @@
+@@ -1858,6 +1864,9 @@
+ 		{
+ 			const Look look = TargetLook();
+ 			m_rows = BuildRows(Target(), look);
++			if (!m_allSlots)	// Chinese build: only slots with something worn, shown or hidden (and the weapons row)
++				std::erase_if(m_rows, [](const Row & r) { return !r.weapons && !r.shown && !r.real && !r.hidden; });
++			SetLabel("allSlots", m_allSlots ? "空槽位：显示" : "空槽位：隐藏");
+ 			const int maxScroll = std::max(0, static_cast<int>(m_rows.size()) - kRowPool);
+ 			m_rowScroll = std::clamp(m_rowScroll, 0, maxScroll);
+ 			for (int i = 0; i < kRowPool; ++i) {
+@@ -1879,12 +1888,12 @@
  						Box(ui.clip, 12, 0, 4, kRowH - 4, kRed, 1.0, 0.0);
  					SetStr(R(), ui.group, "text", r.group);
  					SetNum(ui.item, "width", 246.0);
@@ -632,7 +682,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  						Highlight("hk" + n, hk != 0 || m_holsterCapture);
  					}
  					ShowButton("sty" + n, false);
-@@ -1928,12 +1932,12 @@
+@@ -1928,12 +1937,12 @@
  					if (!live)
  						itemColor = kFaint;
  				} else if (r.hidden) {
@@ -647,7 +697,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  					itemColor = kDim;
  				}
  				if (r.extra && itemColor == kText)
-@@ -1944,13 +1948,13 @@
+@@ -1944,13 +1953,13 @@
  				ShowButton("rst" + n, changed || r.hidden);
  			}
  			ShowButton("resetAll", !look.Empty());
@@ -665,7 +715,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			Status(s);
  			ShowRowTip();
  		}
-@@ -1969,31 +1973,31 @@
+@@ -1969,31 +1978,31 @@
  				char id[16];
  				std::snprintf(id, sizeof(id), "%08X", a->GetFormID());
  				const std::uint32_t sl = a->bipedModelData.bipedObjectSlots;
@@ -708,7 +758,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  		}
  
  		// 2.6: the hover box under a WEARING row (and the same words in the status line)
-@@ -2007,23 +2011,23 @@
+@@ -2007,23 +2016,23 @@
  			const Row & r = m_rows[idx];
  			const Look  look = TargetLook();
  			RE::TESObjectARMO * drawn = r.shown ? r.shown : (!r.hidden ? r.real : nullptr);
@@ -740,7 +790,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				const std::string f = FileName(drawn);
  				if (!f.empty())
  					info += "  -  " + f;
-@@ -2069,7 +2073,7 @@
+@@ -2069,7 +2078,7 @@
  			ShowButton("closetReset", false);
  			ShowButton("closetApply", false);
  			RefreshTop();
@@ -749,7 +799,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			Filter();
  			BeginTyping(m_search);
  		}
-@@ -2103,7 +2107,7 @@
+@@ -2103,7 +2112,7 @@
  			m_pickRow = -1;
  			m_pickMask = 0;
  			m_pickGroupIdx = kOtherGroup;
@@ -758,7 +808,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			m_pickBase = TargetLook();
  			m_closetApplied = m_pickBase;	// 2.10: the draft starts as the kept look
  			m_closetBase = m_pickBase;
-@@ -2124,10 +2128,10 @@
+@@ -2124,10 +2133,10 @@
  			ShowButton("closetApply", true);
  			ShowButton("pickBack", false);	// 2.6: the MATCH switch sits there instead
  			ShowButton("matchMode", true);
@@ -771,7 +821,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			_MESSAGE("closet: opened for %08X", m_target);
  			Filter();
  			BeginTyping(m_search);
-@@ -2153,7 +2157,7 @@
+@@ -2153,7 +2162,7 @@
  			Show(m_slotDrop, true);
  			RefreshSlots();
  			RefreshPicker();
@@ -780,8 +830,15 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  		}
  
  		void WardrobeMenu::CloseSlots(bool picked)
-@@ -2184,7 +2188,7 @@
- 				m_slotGroups.push_back(g);
+@@ -2180,11 +2189,12 @@
+ 			const Look &        look = m_pickBase;	// the kept look (the pop-up shows what is there now)
+ 			const auto          worn = WornArmor(Target());
+ 			m_slotGroups.clear();
+-			for (int g = 0; g < kOtherGroup; ++g)
+-				m_slotGroups.push_back(g);
++			for (int g = 0; g < kOtherGroup && static_cast<int>(m_slotGroups.size()) < kSlotPool; ++g)
++				if (slots & kGroups[g].slots)
++					m_slotGroups.push_back(g);
  			if (main == kOtherGroup)
  				m_slotGroups.push_back(kOtherGroup);	// slots no named area has (52, 53, 60, 61)
 -			SetStr(R(), m_slotTitle, "text", "PUT ON:  " + Cut(it.name, 40));
@@ -789,7 +846,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			for (int i = 0; i < kSlotPool; ++i) {
  				auto & ui = m_slotUI[i];
  				Clear(ui.clip);
-@@ -2213,14 +2217,14 @@
+@@ -2213,14 +2223,14 @@
  				std::string now;
  				std::uint32_t nowColor = kDim;
  				if (shown)
@@ -808,7 +865,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  					nowColor = kFaint;
  				}
  				if (isMain)
-@@ -2229,11 +2233,11 @@
+@@ -2229,11 +2239,11 @@
  					Box(ui.clip, 0, 0, kPW - 32 - 8, kSlotH - 2, 0x3A2A08, 0.55, 0.0);
  				else
  					Box(ui.clip, 0, 0, kPW - 32 - 8, kSlotH - 2, 0x303030, i % 2 ? 0.0 : 0.3, 0.0);
@@ -822,7 +879,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				Color(ui.tag, kAmber);
  			}
  		}
-@@ -2250,7 +2254,7 @@
+@@ -2250,7 +2260,7 @@
  					return;
  				const int g = m_slotGroups[line];
  				if (g != kOtherGroup && !(slots & kGroups[g].slots)) {
@@ -831,7 +888,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  					return;
  				}
  			}
-@@ -2263,7 +2267,7 @@
+@@ -2263,7 +2273,7 @@
  				Filter();
  			RefreshTop();
  			BeginTyping(m_search);
@@ -840,7 +897,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  		}
  
  		// ---- 2.10: the CLOSET draft
-@@ -2344,7 +2348,7 @@
+@@ -2344,7 +2354,7 @@
  				if ((s->bipedModelData.bipedObjectSlots & m) && !HasItem(m_pickBase, s))
  					out += (out.empty() ? "" : ", ") + FormName(s);
  			if (out.empty())
@@ -849,7 +906,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			return out;
  		}
  
-@@ -2358,7 +2362,7 @@
+@@ -2358,7 +2368,7 @@
  				Filter();
  			else
  				RefreshPicker();
@@ -858,7 +915,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  		}
  
  		void WardrobeMenu::ApplyCloset()
-@@ -2389,10 +2393,10 @@
+@@ -2389,10 +2399,10 @@
  			for (auto * a : m_pickBase.show)
  				if (IsNewInDraft(a))
  					++n;
@@ -872,7 +929,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			return true;
  		}
  
-@@ -2554,9 +2558,9 @@
+@@ -2554,9 +2564,9 @@
  				SetNum(ui.worn, "x", markX);
  				SetNum(ui.worn, "width", 66.0);
  				SetNum(ui.tag, "x", tagX);
@@ -884,7 +941,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				Color(ui.worn, isNew ? 0x9CE07A : on ? 0x8FD6FF : 0xFF9A3C);
  				SetStr(R(), ui.name, "text", items[v].name);
  				SetStr(R(), ui.mod, "text", onePlugin ? std::string() : items[v].mod);	// 2.12: no plugin column when one is picked
-@@ -2571,12 +2575,12 @@
+@@ -2571,12 +2581,12 @@
  				Box(m_pickBar, 1, y, 10, thumbH, 0xFFFFFF, 0.55, 0.0);
  			}
  			Show(m_pickBar, maxScroll > 0);
@@ -901,7 +958,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			Highlight("changes", m_changesOnly);
  			Highlight("closetApply", ClosetDirty());
  			Highlight("modFilter", m_modOpen || m_modFilter >= 0);
-@@ -2591,19 +2595,19 @@
+@@ -2591,19 +2601,19 @@
  			if (m_closet && m_hover >= 0 && m_resScroll + m_hover < total) {
  				RE::TESObjectARMO * h = items[m_results[m_resScroll + m_hover]].armo;
  				if (m_pickBase.enabled && std::find(m_pickBase.show.begin(), m_pickBase.show.end(), h) != m_pickBase.show.end())
@@ -928,7 +985,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  		}
  
  		// ---- plugin dropdown
-@@ -2619,7 +2623,7 @@
+@@ -2619,7 +2629,7 @@
  				SetStr(R(), m_modSearch, "text", "");
  				FilterMods();
  				BeginTyping(m_modSearch);
@@ -937,7 +994,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			} else {
  				if (m_typing == &m_modSearch)
  					EndTyping();
-@@ -2665,7 +2669,7 @@
+@@ -2665,7 +2675,7 @@
  				const auto [mod, count] = m_mods[idx];
  				const bool chosen = mod == m_modFilter;
  				Box(ui.clip, 0, 0, kPW - 32 - 8, kResH - 2, chosen ? kAccent : 0x303030, chosen ? 0.25 : (i % 2 ? 0.0 : 0.3), 0.0);
@@ -946,7 +1003,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				SetStr(R(), ui.mod, "text", std::to_string(count));
  			}
  		}
-@@ -2690,11 +2694,11 @@
+@@ -2690,11 +2700,11 @@
  				if (i == m_outHover)
  					Box(ui.clip, 0, 0, kPW - 24, kOutH - 3, 0xFFFFFF, 0.12, 0.0);	// 2.11: hover tint
  				SetStr(R(), ui.name, "text", Cut(o.name, 32));
@@ -960,7 +1017,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				Highlight("key" + k, o.key != 0 || idx == m_keyCapture);
  				Highlight("oth" + k, idx == m_otherRow || idx == m_overConfirm || idx == m_deleteConfirm || idx == m_renameIndex);
  			}
-@@ -2708,21 +2712,21 @@
+@@ -2708,21 +2718,21 @@
  					const double top = kOutY + row * kOutH + 6;
  					SetNum(m_otherDrop, "x", 12 + 510 - 108);
  					SetNum(m_otherDrop, "y", top + kBtnH + dropH + 2 <= kStatusY ? top + kBtnH + 2 : top - dropH - 2);
@@ -988,7 +1045,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			Status(s);
  		}
  
-@@ -2740,7 +2744,7 @@
+@@ -2740,7 +2750,7 @@
  			int            lines = 0;
  			for (auto * a : o.look.show) {
  				if (lines == 14) {
@@ -997,7 +1054,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  					++lines;
  					break;
  				}
-@@ -2751,25 +2755,25 @@
+@@ -2751,25 +2761,25 @@
  				++lines;
  			}
  			if (o.look.show.empty()) {
@@ -1029,7 +1086,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			SetStr(R(), m_outTipText, "text", t);
  			const double h = 34 + lines * 20 + 6;
  			Clear(m_outTip);
-@@ -2799,7 +2803,7 @@
+@@ -2799,7 +2809,7 @@
  				m_capWas[vk] = KeyDown(vk);	// keys already down (the mouse button...) don't count
  			g_keyCapture = true;
  			RefreshOutfits();
@@ -1038,7 +1095,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  		}
  
  		void WardrobeMenu::StopKeyCapture()
-@@ -2818,14 +2822,14 @@
+@@ -2818,14 +2828,14 @@
  				m_capWas[vk] = KeyDown(vk);	// keys already down (the mouse button...) don't count
  			g_keyCapture = true;
  			RefreshRows();
@@ -1055,7 +1112,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				return;	// still waiting
  			}
  			StopKeyCapture();
-@@ -2839,12 +2843,12 @@
+@@ -2839,12 +2849,12 @@
  			_MESSAGE("weapons: holstered weapons key %s%s", KeyComboName(combo).c_str(), from.empty() ? "" : (" (taken from \"" + from + "\")").c_str());
  			const bool saved = SaveOutfits();
  			RefreshRows();
@@ -1072,7 +1129,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  		}
  
  		void WardrobeMenu::AssignKey(std::uint32_t combo)
-@@ -2861,7 +2865,7 @@
+@@ -2861,7 +2871,7 @@
  			}
  			const std::uint32_t vk = combo & 0xFF;
  			if ((combo & 0x700) == 0 && (static_cast<int>(vk) == g_set.hotkey || static_cast<int>(vk) == g_set.npcHotkey)) {
@@ -1081,7 +1138,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				return;	// still waiting
  			}
  			StopKeyCapture();
-@@ -2873,18 +2877,18 @@
+@@ -2873,18 +2883,18 @@
  				}
  			if (HolsterKey() == combo) {	// 2.5
  				SetHolsterKey(0);
@@ -1105,7 +1162,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  		}
  
  		void WardrobeMenu::SortOutfits()
-@@ -2916,7 +2920,7 @@
+@@ -2916,7 +2926,7 @@
  			std::string n = Trim(GetStr(m_name, "text"));
  			auto & outs = Outfits();
  			if (n.empty())
@@ -1114,7 +1171,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			Outfit o = MakeOutfit(n, full);
  			auto it = std::find_if(outs.begin(), outs.end(), [&](const Outfit & x) { return Lower(x.name) == Lower(n); });
  			if (it != outs.end()) {
-@@ -2957,35 +2961,35 @@
+@@ -2957,35 +2967,35 @@
  		void WardrobeMenu::BuildHelp(int fs)
  		{
  			static const char * const kHelp[] = {
@@ -1179,7 +1236,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			};
  			const double lh = fs + 4, gap = 4, w = 600, pad = 14;	// 2.5: tighter, so the sheet fits the screen
  			double h = pad + fs + 14 + pad;
-@@ -2994,7 +2998,7 @@
+@@ -2994,7 +3004,7 @@
  			m_helpPanel = Hot(m_root, "helpSheet", kW - 24 - w, 24 + kBtnH + 6);
  			Box(m_helpPanel, 0, 0, w, h, 0x0A0A0A, 0.96, 0.9);
  			const Value fHead = Format(kAmber, fs - 1, true);
@@ -1188,7 +1245,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			double y = pad + fs + 14;
  			for (const char * line : kHelp) {
  				if (line[0] == '#') {
-@@ -3024,7 +3028,7 @@
+@@ -3024,7 +3034,7 @@
  				return;
  			auto * p = RE::PlayerCharacter::GetSingleton();
  			m_who.clear();
@@ -1197,7 +1254,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			std::vector<std::uint32_t> listed{ kPlayerID };
  			std::vector<RE::Actor *> comp, nearby;
  			for (RE::Actor * a : LoadedActors()) {
-@@ -3049,8 +3053,8 @@
+@@ -3049,8 +3059,8 @@
  					listed.push_back(a->GetFormID());
  				}
  			};
@@ -1208,7 +1265,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			std::vector<WhoLine> dressed;
  			for (std::uint32_t id : DressedIDs()) {
  				if (std::find(listed.begin(), listed.end(), id) != listed.end())
-@@ -3062,13 +3066,13 @@
+@@ -3062,13 +3072,13 @@
  				dressed.push_back({ ActorName(a), id, loaded });
  			}
  			if (!dressed.empty()) {
@@ -1224,7 +1281,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  		}
  
  		void WardrobeMenu::RefreshWho()
-@@ -3106,7 +3110,7 @@
+@@ -3106,7 +3116,7 @@
  				return;
  			RE::Actor * a = ActorByID(id);
  			if (const char * why = CantDress(a)) {
@@ -1233,7 +1290,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				return;
  			}
  			const bool closet = m_view == View::kPicker && m_closet;	// 2.5: the CLOSET stays open for the new person
-@@ -3251,7 +3255,7 @@
+@@ -3251,7 +3261,7 @@
  				m_stylePreview = -3;	// try the line under the mouse again, with or without the other pieces
  				m_styleHoverSince = GetTickCount64();
  				RefreshStyle();
@@ -1242,7 +1299,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				return;
  			}
  			if (m_styleOpen)
-@@ -3270,7 +3274,7 @@
+@@ -3270,7 +3280,7 @@
  					const WhoLine w = m_who[idx];
  					OpenWho(false);
  					if (!w.enabled && w.id != kPlayerID) {
@@ -1251,7 +1308,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  						return;
  					}
  					if (!AskLeave(Leave::kTarget, w.id)) {	// 2.10
-@@ -3339,15 +3343,15 @@
+@@ -3339,15 +3349,15 @@
  			if (name == "editLooks") {
  				RE::Actor * a = Target();
  				if (ClosetDirty()) {	// 2.10
@@ -1270,7 +1327,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  					return;
  				}
  				const std::uint32_t id = m_target;
-@@ -3387,7 +3391,7 @@
+@@ -3387,7 +3397,7 @@
  				SetLook(m_target, l, "hide all");
  				RefreshRows();
  				RefreshTop();
@@ -1279,7 +1336,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				return;
  			}
  			if (name == "resetAll") {
-@@ -3395,7 +3399,7 @@
+@@ -3395,7 +3405,7 @@
  				SetLook(m_target, Look(), "reset all");	// empty look = back to the real gear everywhere
  				RefreshRows();
  				RefreshTop();
@@ -1288,7 +1345,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				return;
  			}
  			if (name == "allSlots") {
-@@ -3415,10 +3419,10 @@
+@@ -3415,10 +3425,10 @@
  						SetHolsterKey(0);
  						const bool saved = SaveOutfits();
  						RefreshRows();
@@ -1301,7 +1358,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  					}
  					return;
  				}
-@@ -3429,7 +3433,7 @@
+@@ -3429,7 +3439,7 @@
  				const bool hide = !HolsterHidden(m_target);	// 2.3
  				SetHolsterHidden(m_target, hide);
  				RefreshRows();
@@ -1310,7 +1367,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				return;
  			}
  			if ((i = Index(name, "eye")) >= 0 && m_rowScroll + i < static_cast<int>(m_rows.size())) {
-@@ -3474,10 +3478,10 @@
+@@ -3474,10 +3484,10 @@
  			if (name == "matchMode") {	// 2.6
  				SetClosetMatch(!ClosetMatch());
  				SaveOutfits();
@@ -1324,7 +1381,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				return;
  			}
  			if (name == "searchBox") {
-@@ -3545,7 +3549,7 @@
+@@ -3545,7 +3555,7 @@
  					Filter();
  				else
  					RefreshPicker();
@@ -1333,7 +1390,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				return;
  			}
  			if (name == "closetReset" && InCloset()) {	// 2.10: the draft back to WEARING
-@@ -3556,7 +3560,7 @@
+@@ -3556,7 +3566,7 @@
  					Filter();
  				else
  					RefreshPicker();
@@ -1342,7 +1399,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				return;
  			}
  			if (name == "closetApply" && InCloset()) {	// 2.10
-@@ -3567,7 +3571,7 @@
+@@ -3567,7 +3577,7 @@
  				else
  					RefreshPicker();
  				RefreshTop();
@@ -1351,7 +1408,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				return;
  			}
  			if ((i = Index(name, "rfav")) >= 0 && !m_modOpen && m_resScroll + i < static_cast<int>(m_results.size())) {
-@@ -3636,7 +3640,7 @@
+@@ -3636,7 +3646,7 @@
  						m_overConfirm = clash;
  						m_outScroll = std::clamp(clash, 0, std::max(0, static_cast<int>(outs.size()) - kOutPool));
  						RefreshOutfits();
@@ -1360,7 +1417,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  						return;
  					}
  					m_overConfirm = -1;
-@@ -3647,7 +3651,7 @@
+@@ -3647,7 +3657,7 @@
  				const bool saved = SaveOutfits();
  				RefreshOutfits();
  				if (!saved)
@@ -1369,7 +1426,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				return;
  			}
  			// 2.11: OTHER list (SAVE OVER / RENAME / DELETE) - the clicks go on to the old per-row handlers
-@@ -3700,10 +3704,10 @@
+@@ -3700,10 +3710,10 @@
  						o.key = 0;
  						const bool saved = SaveOutfits();
  						RefreshOutfits();
@@ -1382,7 +1439,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  					}
  					return;
  				}
-@@ -3718,7 +3722,7 @@
+@@ -3718,7 +3728,7 @@
  					l.hide = kFullHide;	// the exact look: no real gear shows
  				ForgetHiddenShown(m_target, 0);
  				SetLook(m_target, l, ("outfit " + o.name).c_str());
@@ -1391,7 +1448,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				return;
  			}
  			if ((i = Index(name, "ren")) >= 0 && m_outScroll + i < static_cast<int>(Outfits().size())) {
-@@ -3727,7 +3731,7 @@
+@@ -3727,7 +3737,7 @@
  				SetStr(R(), m_name, "text", Outfits()[m_renameIndex].name);
  				BeginTyping(m_name);
  				RefreshOutfits();
@@ -1400,7 +1457,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				return;
  			}
  			if ((i = Index(name, "over")) >= 0 && m_outScroll + i < static_cast<int>(Outfits().size())) {
-@@ -3737,7 +3741,7 @@
+@@ -3737,7 +3747,7 @@
  					m_overConfirm = idx;
  					m_deleteConfirm = -1;
  					RefreshOutfits();
@@ -1409,7 +1466,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  					return;
  				}
  				Outfit o = MakeOutfit(outs[idx].name, outs[idx].full);	// keeps its name, type and star
-@@ -3749,7 +3753,7 @@
+@@ -3749,7 +3759,7 @@
  				_MESSAGE("outfits: \"%s\" saved over (%s, %zu items)", n.c_str(), o.full ? "full look" : "changes", o.look.show.size());
  				const bool saved = SaveOutfits();
  				RefreshOutfits();
@@ -1418,7 +1475,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				return;
  			}
  			if ((i = Index(name, "del")) >= 0 && m_outScroll + i < static_cast<int>(Outfits().size())) {
-@@ -4249,7 +4253,7 @@
+@@ -4249,7 +4259,7 @@
  						RefreshOutfits();
  					else if (m_view == View::kRows)
  						RefreshRows();
@@ -1427,7 +1484,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				} else if (active) {
  					std::uint32_t got = 0;
  					for (int vk = 8; vk < 255; ++vk) {
-@@ -4342,7 +4346,7 @@
+@@ -4342,7 +4352,7 @@
  			// things that end the dressing session
  			auto * p = RE::PlayerCharacter::GetSingleton();
  			if (p && (p->IsDead(false) || p->IsInCombat())) {
@@ -1436,7 +1493,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				RequestClose("combat / death");
  				return;
  			}
-@@ -4356,7 +4360,7 @@
+@@ -4356,7 +4366,7 @@
  					Relight();
  					m_yaw = p ? p->GetHeading() : m_yaw;
  					SetView(m_view == View::kPicker ? View::kRows : m_view);
@@ -1445,7 +1502,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				}
  			}
  
-@@ -4574,16 +4578,16 @@
+@@ -4574,16 +4584,16 @@
  			return;	// typing somewhere
  		std::string why;
  		if (p->IsInCombat())
@@ -1466,7 +1523,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			else
  				target = a->GetFormID();
  		}
-@@ -4610,7 +4614,7 @@
+@@ -4610,7 +4620,7 @@
  		if (const std::uint32_t hk = HolsterKey(); hk && combo == hk) {
  			const bool hide = !HolsterHidden(kPlayerID);
  			SetHolsterHidden(kPlayerID, hide);
@@ -1475,7 +1532,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			_MESSAGE("holster key %s: %s", KeyComboName(combo).c_str(), msg);
  			RE::SendHUDMessage::ShowHUDMessage(msg, nullptr, false, false);
  			return;
-@@ -4625,17 +4629,17 @@
+@@ -4625,17 +4635,17 @@
  				l.hide = kFullHide;	// the exact look: no real gear shows
  			ForgetHiddenShown(kPlayerID, 0);
  			SetLook(kPlayerID, l, ("key " + KeyComboName(combo) + ": outfit " + it->name).c_str());
@@ -1497,7 +1554,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			}
  		} else
  			return;	// the outfit was deleted since
-@@ -4653,7 +4657,7 @@
+@@ -4653,7 +4663,7 @@
  				return false;
  			if (target != kPlayerID && CantDress(ActorByID(target))) {
  				if (!quiet)
@@ -1506,7 +1563,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  				target = kPlayerID;
  			}
  			if (target == kPlayerID && InPowerArmor())
-@@ -4714,7 +4718,7 @@
+@@ -4714,7 +4724,7 @@
  			{
  				if (now - g_looksSince > 4000) {
  					_MESSAGE("looks: the wardrobe didn't get out of the way - LooksMenu not opened");
@@ -1515,7 +1572,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  					EndLooks(true);
  					return;
  				}
-@@ -4747,7 +4751,7 @@
+@@ -4747,7 +4757,7 @@
  					_MESSAGE("looks: LooksMenu open");
  				} else if (now - g_looksSince > 5000) {
  					_MESSAGE("looks: LooksMenu did not open");
@@ -1524,7 +1581,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  					EndLooks(true);
  				}
  				return;
-@@ -4963,7 +4967,7 @@
+@@ -4963,7 +4973,7 @@
  			Value fb, lb, ft, lt;
  			if (BarChild(Root(view), bar, "wwFreeze", &fb) && BarChild(Root(view), fb, "tf", &ft)) {
  				DrawBarButton(fb, freeze);
@@ -1533,7 +1590,7 @@ diff -ruN a_src/menu.cpp b_src/menu.cpp
  			}
  			if (BarChild(Root(view), bar, "wwLight", &lb) && BarChild(Root(view), lb, "tf", &lt)) {
  				DrawBarButton(lb, light != 0);
-@@ -5085,7 +5089,7 @@
+@@ -5085,7 +5095,7 @@
  				SetNum(hint, "height", 20);
  				SetBool(hint, "selectable", false);
  				SetBool(hint, "mouseEnabled", false);

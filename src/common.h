@@ -42,6 +42,7 @@ namespace ww
 		int   freezeRedrawMs = 150;	// FREEZE: how long time runs after the gear is redrawn
 		bool  reopenAfterLooks = true;	// EDIT LOOKS: the wardrobe opens again when LooksMenu closes
 		bool  looksCameraLeft = true;	// EDIT LOOKS: the wardrobe's camera frames the character on the left
+		bool  showEmptySlots = true;	// Chinese build: WEARING lists every slot (false: only slots with something in them)
 		bool  fixSlotConflict = true;	// Chinese build: wearing an item over a hidden slot takes the old one off
 	};
 	extern Settings              g_set;
